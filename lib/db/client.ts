@@ -160,7 +160,7 @@ export async function getDb(): Promise<Db> {
       const db = e.databaseUrl ? await createNeonDb(e.databaseUrl) : await createPgliteDb();
       const { migrate } = await import("@/lib/db/migrate");
       await migrate(db);
-      if (db.kind === "pglite") {
+      if (db.kind === "pglite" && process.env.DEMO_SEED !== "false") {
         const { seedIfEmpty } = await import("@/lib/seed/run");
         await seedIfEmpty(db);
       }

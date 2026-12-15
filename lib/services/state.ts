@@ -1,6 +1,6 @@
 /** Shared state access: active policy, system flags, calendar, audit and risk-event writers. */
 import { buildNyseCalendar, type Session } from "@/lib/broker/calendar";
-import type { Queryable } from "@/lib/db/client";
+import type { Db, Queryable } from "@/lib/db/client";
 import { now as clockNow } from "@/lib/clock";
 import { currentRunId } from "@/lib/log";
 import { DEFAULT_POLICY, type PolicyParams } from "@/lib/policy/schema";
@@ -24,11 +24,17 @@ export async function activePolicy(q: Queryable): Promise<ActivePolicy> {
 export async function activatePolicy(q: Queryable, p: { params: PolicyParams; derivedFrom: number | null; summary: string; sourceEmailId?: string | null; actor: "DIRECTIVE" | "OPERATOR" | "SYSTEM"; at: Date }): Promise<number> {
   const violations = checkInvariants(p.params);
   if (violations.length) throw new Error(`policy rejected at activation: ${violations.join("; ")}`);
-  const next = ((await q.query<{ v: number | null }>(`SELECT max(version) AS v FROM policies`))[0]?.v ?? 0) + 1;
-  await q.query(`UPDATE policies SET active = false WHERE active`);
-  await q.query(`INSERT INTO policies (version, params, effective_from, active, derived_from, change_summary, source_email_id, created_at) VALUES ($1, $2, $3, true, $4, $5, $6, $3)`, [next, JSON.stringify(p.params), p.at.toISOString(), p.derivedFrom, p.summary, p.sourceEmailId ?? null]);
-  await audit(q, { actor: p.actor, action: "POLICY_ACTIVATED", entityType: "policy", entityId: String(next), before: { version: p.derivedFrom }, after: { version: next, summary: p.summary } });
-  return next;
+  // §26.3: deactivate-old and activate-new commit together, so there is never zero or two active policies
+  // (the partial unique index one_active_policy is the second line of defence).
+  const body = async (t: Queryable): Promise<number> => {
+    const next = ((await t.query<{ v: number | null }>(`SELECT max(version) AS v FROM policies`))[0]?.v ?? 0) + 1;
+    await t.query(`UPDATE policies SET active = false WHERE active`);
+    await t.query(`INSERT INTO policies (version, params, effective_from, active, derived_from, change_summary, source_email_id, created_at) VALUES ($1, $2, $3, true, $4, $5, $6, $3)`, [next, JSON.stringify(p.params), p.at.toISOString(), p.derivedFrom, p.summary, p.sourceEmailId ?? null]);
+    await audit(t, { actor: p.actor, action: "POLICY_ACTIVATED", entityType: "policy", entityId: String(next), before: { version: p.derivedFrom }, after: { version: next, summary: p.summary } });
+    return next;
+  };
+  const maybeDb = q as Partial<Db>;
+  return typeof maybeDb.tx === "function" ? maybeDb.tx(body) : body(q);
 }
 
 export async function getState<T>(q: Queryable, key: string, fallback: T): Promise<T> {

@@ -18,7 +18,9 @@
     "gen:migrations": "tsx scripts/gen-migrations.ts",
     "predev": "tsx scripts/gen-migrations.ts",
     "prebuild": "tsx scripts/gen-migrations.ts",
-    "pretest": "tsx scripts/gen-migrations.ts"
+    "pretest": "tsx scripts/gen-migrations.ts",
+    "hooks": "git config core.hooksPath .githooks",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "engines": {
     "node": ">=20.9"

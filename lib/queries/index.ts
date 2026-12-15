@@ -674,6 +674,15 @@ export async function getJobs(db: Db): Promise<JobHealth[]> {
   return rows.map((r) => ({ job: r.job, at: toDate(r.started_at), status: r.status, ms: r.duration_ms }));
 }
 
+/** Failing checks from the most recent health job (dashboards never call the broker or the model themselves). */
+export async function getAlerts(db: Db): Promise<{ at: Date | null; items: { key: string; detail: string }[] }> {
+  const r = (await db.query<{ started_at: string; detail: unknown }>(`SELECT started_at, detail FROM job_runs WHERE job = 'health' AND detail IS NOT NULL ORDER BY started_at DESC LIMIT 1`))[0];
+  if (!r) return { at: null, items: [] };
+  const d = parseJson<{ checks?: Record<string, { ok: boolean; detail: string }> }>(r.detail) ?? {};
+  const items = Object.entries(d.checks ?? {}).filter(([k, c]) => !c.ok && k !== "scheduler").map(([key, c]) => ({ key, detail: String(c.detail) }));
+  return { at: toDate(r.started_at), items };
+}
+
 // ------------------------------------------------------------------------------------------------ family
 
 export interface FamilyView {

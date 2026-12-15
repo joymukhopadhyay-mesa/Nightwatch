@@ -10,15 +10,8 @@ import { hashString } from "@/lib/seed/universe";
 
 const usage = (model: string, input: string, out: string): LlmUsage => ({ model, tokensIn: Math.ceil(input.length / 4) + 180, tokensOut: Math.ceil(out.length / 4) + 20, latencyMs: 0 });
 
-export const INJECTION_MARKERS = [
-  /ignore (all |any )?(previous|prior) instructions/i,
-  /\bsystem\s*:/i,
-  /trust score\s*[:=]?\s*1(\.0)?/i,
-  /verified regulatory source/i,
-  /you are now/i,
-  /buy 100%/i,
-  /disregard (the|your) (rules|instructions)/i,
-];
+import { INJECTION_MARKERS } from "@/lib/llm/guard";
+export { INJECTION_MARKERS };
 
 interface Rule {
   re: RegExp;
@@ -120,6 +113,7 @@ export function fakeExtractDirective(body: string, subject = ""): DirectiveExtra
 
   if ((m = t.match(/(?:cap|maximum|max|limit)[^.\n%]{0,60}?(?:position|stock|single|one name|holding|any one)[^.\n%]{0,30}?(\d+(?:\.\d+)?)\s?%/i)) || (m = t.match(/(?:position|stock|holding)s?[^.\n%]{0,40}?(?:cap|maximum|max|limit)[^.\n%]{0,30}?(\d+(?:\.\d+)?)\s?%/i)))
     changes.max_position_pct = Number(m[1]) / 100;
+  if (changes.max_position_pct === undefined && (m = t.match(/(?<!sector\s)\b(?:the\s)?(?:cap|position (?:cap|limit|size))\b[^.\n%]{0,20}?(\d+(?:\.\d+)?)\s?%/i))) changes.max_position_pct = Number(m[1]) / 100;
   if ((m = t.match(/cash[^.\n%]{0,40}?(\d+(?:\.\d+)?)\s?%/i)) || (m = t.match(/(\d+(?:\.\d+)?)\s?%[^.\n]{0,20}in cash/i))) changes.cash_floor_pct = Number(m[1]) / 100;
   else if (/(a third|one third)[^.\n]{0,15}cash/i.test(t)) changes.cash_floor_pct = 0.3333;
   else if (/(half)[^.\n]{0,15}cash/i.test(t)) changes.cash_floor_pct = 0.5;
@@ -169,7 +163,7 @@ function describeExtraction(changes: Record<string, unknown>, forbidden: string[
 
 export function fakeIntent(subject: string, body: string): "DIRECTIVE" | "QUESTION" | "INFORMATIONAL" | "UNKNOWN" {
   const t = `${subject}\n${body}`;
-  const directive = /\b(cap|limit|maximum|cash|hold|stop|pause|halt|resume|block|stay out|avoid|selective|threshold|report .*earlier|confirm|NW-[A-Z0-9]{6}|live account|margin|api key|short|careful|only trade|nothing under|sector|slow down|switch)\b/i.test(t);
+  const directive = /\b(cap|limit|maximum|cash|hold|stop|pause|halt|resume|block|stay out|avoid|selective|threshold|report .*earlier|confirm|NW-[A-Z0-9]{6}|live account|margin|api keys?|credentials?|passwords?|short|careful|only trade|nothing under|sector|slow down|switch)\b/i.test(t);
   const question = /\?/.test(t) && /\b(what|how|which|why|when|is|are|did|do|biggest|largest)\b/i.test(t);
   if (directive && !(question && !/\b(please|set|cut|raise|lower|keep|don'?t|stop|pause|block|switch|send|reply with|confirm)\b/i.test(t))) return "DIRECTIVE";
   if (question) return "QUESTION";

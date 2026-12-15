@@ -1,0 +1,3 @@
+#!/bin/sh
+# Secret scan on staged changes (§34.2). Install: npm run hooks (or automatically via npm install).
+exec npx --no-install tsx scripts/secret-scan.ts --staged

@@ -8,7 +8,7 @@ import { PanelBoundary } from "@/components/PanelBoundary";
 import { TradeStoryRow } from "@/components/TradeStory";
 import { env } from "@/lib/env";
 import { pct, pctSigned, usd, usdSigned } from "@/lib/format";
-import { safe, getCompliance, getCosts, getDirectives, getJobs, getRejections, getRisk, getStatus, getStream, getSummary, getTradeStories, getTrust, type StreamKind } from "@/lib/queries";
+import { safe, getAlerts, getCompliance, getCosts, getDirectives, getJobs, getRejections, getRisk, getStatus, getStream, getSummary, getTradeStories, getTrust, type StreamKind } from "@/lib/queries";
 import { timingSafeEqual } from "node:crypto";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ type SP = Promise<{ token?: string; show?: string }>;
 function tokenOk(given: string | undefined): boolean {
   const e = env();
   const want = e.opsToken || e.adminToken;
-  if (!want) return true;
+  if (!want) return e.useFakes; // open only in the zero-credential demo; a live deployment must set OPS_TOKEN
   if (!given) return false;
   const a = Buffer.from(given);
   const b = Buffer.from(want);
@@ -63,6 +63,11 @@ export default async function OpsPage({ searchParams }: { searchParams: SP }) {
       <PanelBoundary name="Status">
         <Suspense fallback={<div className="skeleton" style={{ height: 64, marginTop: 16 }} />}>
           <StatusStrip />
+        </Suspense>
+      </PanelBoundary>
+      <PanelBoundary name="Alerts">
+        <Suspense fallback={null}>
+          <Alerts />
         </Suspense>
       </PanelBoundary>
       <div className="ops-grid">
@@ -237,6 +242,25 @@ async function TradesBlock() {
       {r.data.map((t, i) => (
         <TradeStoryRow key={t.id} t={t} open={i === 0} />
       ))}
+    </div>
+  );
+}
+
+const ALERT_NAME: Record<string, string> = { db: "Database", broker: "Broker", llm: "Language model", mailer: "Email", analysis: "News classification" };
+
+async function Alerts() {
+  const r = await safe(getAlerts);
+  if (!r.ok || r.data.items.length === 0) return null;
+  return (
+    <div className="alerts" role="alert">
+      <strong>Needs attention</strong>
+      <ul>
+        {r.data.items.map((a) => (
+          <li key={a.key}>
+            <b>{ALERT_NAME[a.key] ?? a.key}:</b> {a.detail}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -454,3 +454,8 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 var(--s5) var(--s9); }
 body:has(.family) .notice,
 body:has(.family) .top .nav,
 body:has(.family) .top .pulse-wrap { display: none; }
+
+/* Health alerts: inverted ink, not a status colour (amber is reserved for staleness, violet for live state). */
+.alerts { margin-top: var(--s4); padding: var(--s3) var(--s4); background: var(--ink-900); color: var(--chalk-50, #fff); border-radius: var(--radius-m); font-size: var(--fs-sm); display: flex; gap: var(--s3); flex-wrap: wrap; align-items: baseline; }
+.alerts ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.alerts b { font-weight: 600; }

@@ -3,6 +3,8 @@
  * allowlist -> strip quoted history -> intent -> extract (model) -> VALIDATE (deterministic) -> apply / handshake / refuse.
  * The model proposes parameter changes; only the validator decides, and invariants are re-checked at activation.
  */
+import type { Change } from "@/lib/policy/validator";
+import { visibleText } from "@/lib/llm/guard";
 import { createHash, randomInt } from "node:crypto";
 import { now as clockNow } from "@/lib/clock";
 import type { Db } from "@/lib/db/client";
@@ -27,8 +29,9 @@ export function stripQuoted(text: string): { top: string; quoted: string } {
   return { top: lines.slice(0, cut).join("\n").trim().slice(0, 4000), quoted: lines.slice(cut).join("\n").trim().slice(0, 8000) };
 }
 
+/** Visible text only: hidden HTML (white-on-white, display:none, zero-size) is removed before anything reads it. */
 export function htmlToText(html: string): string {
-  return html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, "").replace(/<br\s*\/?>|<\/p>|<\/div>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+  return visibleText(html);
 }
 
 export function bareAddress(from: string): string {
@@ -46,10 +49,11 @@ export function newToken(): string {
   return `NW-${Array.from({ length: 6 }, () => A[randomInt(A.length)]).join("")}`;
 }
 
-export function composeAck(v: ValidationResult, ctx: { version: number | null; token: string | null; interpretation: string }): { subject: string; text: string } {
+export function composeAck(v: ValidationResult, ctx: { version: number | null; token: string | null; interpretation: string; superseded?: string[] }): { subject: string; text: string } {
   const parts: string[] = [];
   parts.push(`I read your instruction as: ${ctx.interpretation}`);
   if (v.applied.length) parts.push(`Applied now (policy v${ctx.version}):\n${v.applied.map((c) => `  - ${describeChange(c)}`).join("\n")}`);
+  if (ctx.superseded?.length) parts.push(`This replaces an earlier instruction (the later one wins):\n${ctx.superseded.map((x) => `  - ${x}`).join("\n")}`);
   if (v.handshake.length)
     parts.push(`These would loosen limits beyond the committee's baseline, so they need confirmation:\n${v.handshake.map((c) => `  - ${describeChange(c)}`).join("\n")}\nReply with the code ${ctx.token} within 24 hours to confirm.`);
   if (v.refused.length) parts.push(`Not applied:\n${v.refused.map((r) => `  - ${r.reason}`).join("\n")}`);
@@ -95,7 +99,8 @@ export async function processInbound(db: Db, ports: { mailer: MailerPort | null;
   const e = env();
   const from = bareAddress(mail.from);
   const allowlisted = e.directiveAllowlist.map((a) => a.toLowerCase()).includes(from);
-  const body = mail.text ?? (mail.html ? htmlToText(mail.html) : "");
+  // When an HTML part exists, read its VISIBLE text: a plain-text alternative can carry content the sender hid in HTML.
+  const body = mail.html ? htmlToText(mail.html) : (mail.text ?? "");
   const { top, quoted } = stripQuoted(body);
   const received = new Date(mail.createdAt || clockNow().toISOString());
   const ins = await db.query<{ id: string }>(
@@ -168,7 +173,8 @@ export async function processInbound(db: Db, ports: { mailer: MailerPort | null;
     }
   }
   const token = v.handshake.length ? newToken() : null;
-  const ack = composeAck(v, { version, token, interpretation: ex.value.interpretation });
+  const superseded = version ? await supersededBy(db, id, v.applied.map((c) => c.param)) : [];
+  const ack = composeAck(v, { version, token, interpretation: ex.value.interpretation, superseded });
   const ackId = await reply(db, ports.mailer, id, from, ack.subject, ack.text, mail.messageId, "ACK");
   const action = version ? "APPLIED" : token ? "HANDSHAKE_REQUESTED" : v.refused.length ? "REFUSED" : "LOGGED";
   return finish(action, { intent: "DIRECTIVE", extracted: ex.value, validation: { outcome: v.outcome, applied: v.applied, handshake: v.handshake, refused: v.refused }, token, version, ack: ackId });
@@ -202,4 +208,26 @@ export async function runInboundPoll(db: Db, ports: { mailer: MailerPort | null;
 
 export function hashBody(s: string): string {
   return createHash("sha256").update(s).digest("hex");
+}
+
+/** Earlier applied instructions (last 7 days) whose changes to the same limits this one overrides: named in the reply. */
+async function supersededBy(db: Db, selfId: string, params: string[]): Promise<string[]> {
+  if (!params.length) return [];
+  const since = new Date(clockNow().getTime() - 7 * 86400_000).toISOString();
+  const rows = await db.query<{ subject: string; received_at: string; validation_result: unknown }>(
+    `SELECT subject, received_at, validation_result FROM inbound_emails WHERE action = 'APPLIED' AND id <> $1 AND received_at >= $2 ORDER BY received_at DESC`,
+    [selfId, since],
+  );
+  const out: string[] = [];
+  const left = new Set(params);
+  for (const r of rows) {
+    const vr = (typeof r.validation_result === "string" ? JSON.parse(r.validation_result) : r.validation_result) as { applied?: Change[] } | null;
+    const hit = (vr?.applied ?? []).filter((c) => left.has(c.param));
+    if (!hit.length) continue;
+    const when = new Date(r.received_at);
+    out.push(`"${r.subject || "(no subject)"}" received ${when.toISOString().slice(0, 16).replace("T", " ")} UTC, which set ${hit.map((c) => describeChange(c)).join("; ")}`);
+    hit.forEach((c) => left.delete(c.param));
+    if (!left.size) break;
+  }
+  return out;
 }

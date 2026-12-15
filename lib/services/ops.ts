@@ -97,6 +97,9 @@ export async function runHealth(db: Db, broker: BrokerPort | null): Promise<Heal
     }
   } else checks.broker = { ok: false, detail: "not configured" };
   checks.llm = { ok: e.modes.llm !== "unavailable", detail: e.modes.llm };
+  // A bad model key shows up as a growing analysis backlog, not as a configuration error (§33.5).
+  const backlog = (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM news_items WHERE status = 'NEW' AND ingested_at < $1`, [new Date(clockNow().getTime() - 30 * 60_000).toISOString()]))[0]?.n ?? 0;
+  checks.analysis = backlog > 0 ? { ok: false, detail: `${backlog} news item${backlog === 1 ? "" : "s"} waiting more than 30 minutes for classification; check the model key` } : { ok: true, detail: "no backlog" };
   checks.mailer = { ok: e.modes.mailer !== "unavailable", detail: e.modes.mailer };
   const stale = await db.query<{ job: string; last: string }>(`SELECT job, max(started_at) AS last FROM job_runs GROUP BY job`);
   checks.scheduler = { ok: stale.length > 0, detail: stale.length ? `${stale.length} jobs have run` : "no job has run yet -- is the external scheduler configured?" };

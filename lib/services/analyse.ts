@@ -3,6 +3,7 @@
  * event type, direction, confidence, rationale. It never returns a quantity, a price or a decision.
  * Bearish items on held symbols are additionally checked against the open thesis' invalidation condition.
  */
+import { looksInjected } from "@/lib/llm/guard";
 import type { Db } from "@/lib/db/client";
 import { isEventType } from "@/lib/decision/taxonomy";
 import { log } from "@/lib/log";
@@ -50,6 +51,15 @@ export async function runAnalyse(db: Db, llm: LlmPort | null, now: Date): Promis
         if (!c) {
           res.failed++;
           continue;
+        }
+        // Deterministic injection guard, independent of the model (§33.4): embedded instructions can never be actionable.
+        if (looksInjected(`${b.headline}\n${b.body_excerpt ?? ""}`)) {
+          c.event_type = "OTHER";
+          c.direction = "NEUTRAL";
+          c.confidence = Math.min(0.2, Number(c.confidence) || 0);
+          c.materiality = 0;
+          c.is_company_specific = false;
+          c.rationale = `Embedded instructions detected in the item; treated as not material and ignored. ${String(c.rationale ?? "")}`.trim();
         }
         // Defensive normalisation: anything outside the closed vocabularies degrades to the safest value.
         const event = isEventType(c.event_type) ? c.event_type : "OTHER";
