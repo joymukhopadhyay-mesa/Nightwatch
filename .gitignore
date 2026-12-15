@@ -12,3 +12,4 @@ next-env.d.ts
 *.pem
 npm-debug.log*
 screenshots/tmp/
+AGENTS.md
