@@ -13,6 +13,7 @@ export const SOURCES = [
   { name: "PR Newswire", kind: "WIRE", tier: "PRIMARY_WIRE", publisher_key: "prnewswire", endpoint: "rss:https://www.prnewswire.com/rss/news-releases-list.rss", notes: "First-party company announcements." },
   { name: "Financial media", kind: "MEDIA", tier: "MEDIA", publisher_key: "media", endpoint: "rss:https://feeds.content.dowjones.io/public/rss/mw_topstories", notes: "Context and interpretation; slower and sometimes directionally wrong -- a realistic spread for the trust model." },
   { name: "Roundup aggregator", kind: "AGGREGATOR", tier: "AGGREGATOR", publisher_key: "aggregator", endpoint: "rss:https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC&region=US&lang=en-US", notes: "High volume, mixed quality. Deliberately included as the population most likely to be demoted." },
+  { name: "Google News", kind: "AGGREGATOR", tier: "AGGREGATOR", publisher_key: "googlenews", endpoint: "rss:https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en", notes: "Headline-only aggregator of major outlets (FT, Reuters, CNBC, MarketWatch). Mostly market-wide stories; heavy overlap with other sources is merged by dedupe. Starts at the aggregator prior and earns trust only through outcomes." },
   { name: "Macro calendar", kind: "MACRO", tier: "SCHEDULED", publisher_key: "macro", endpoint: "static:macro", notes: "Distinguishes market-wide moves from company news on release days." },
 ] as const;
 

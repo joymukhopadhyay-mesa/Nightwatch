@@ -118,10 +118,31 @@ export class RealNews implements NewsPort {
 
   private async rss(url: string, since: Date): Promise<RawNewsItem[]> {
     const xml = await get(url, { "User-Agent": "Mozilla/5.0 (compatible; NightwatchPaperBot/1.0)", Accept: "application/rss+xml, application/atom+xml, text/xml" });
+    const host = new URL(url).hostname.replace(/^www\./, "");
     return parseFeed(xml)
       .filter((e) => e.published && e.published > since && e.title && e.link)
-      .map((e) => ({ externalId: e.guid ?? e.link, headline: e.title, summary: e.summary || null, url: e.link, publisher: new URL(url).hostname.replace(/^www\./, ""), publishedAt: e.published!, symbols: [], raw: e }));
+      .map((e) => {
+        if (host === "news.google.com") {
+          const g = splitGoogleNewsTitle(e.title);
+          // Google's description is a block of related-coverage links, not a summary.
+          return { externalId: e.guid ?? e.link, headline: g.headline, summary: null, url: e.link, publisher: g.publisher ?? host, publishedAt: e.published!, symbols: [], raw: e };
+        }
+        return { externalId: e.guid ?? e.link, headline: e.title, summary: e.summary || null, url: e.link, publisher: host, publishedAt: e.published!, symbols: [], raw: e };
+      });
   }
+}
+
+/**
+ * Google News titles read "Headline - Publisher". The suffix is split off so cross-source dedupe compares like with like
+ * (the same story from MarketWatch directly must still match), and the original outlet is kept as the publisher.
+ */
+export function splitGoogleNewsTitle(title: string): { headline: string; publisher: string | null } {
+  const i = title.lastIndexOf(" - ");
+  if (i <= 0) return { headline: title, publisher: null };
+  const publisher = title.slice(i + 3).trim();
+  // A real outlet name is short; a long tail is part of the headline itself.
+  if (!publisher || publisher.length > 60) return { headline: title, publisher: null };
+  return { headline: title.slice(0, i).trim(), publisher };
 }
 
 // ---------------------------------------------------------------- EDGAR CIK -> ticker (cached per process)
