@@ -96,8 +96,8 @@ export function loadEnv(): Env {
 
   const gemini = {
     apiKey: str("GEMINI_API_KEY"),
-    modelFast: str("GEMINI_MODEL_FAST", "gemini-2.5-flash"),
-    modelStrong: str("GEMINI_MODEL_STRONG", "gemini-2.5-pro"),
+    modelFast: str("GEMINI_MODEL_FAST", "gemini-3.8-flash"),
+    modelStrong: str("GEMINI_MODEL_STRONG", "gemini-3.8-flash"),
   };
   const resend = {
     apiKey: str("RESEND_API_KEY"),

@@ -97,6 +97,9 @@ export async function processInbound(db: Db, ports: { mailer: MailerPort | null;
   const mail = opts.prefetched ?? (await ports.mailer.getReceived(emailId));
   if (!mail) return { emailId, action: "NOT_FOUND" };
   const e = env();
+  // The Resend account may receive mail for other projects: every inbound webhook sees every message.
+  // Only mail addressed to this system's address is ours; anything else is not stored or acted on.
+  if (!e.useFakes && !mail.to.map((t) => bareAddress(t)).includes(e.resend.systemAddress.toLowerCase())) return { emailId, action: "NOT_FOR_US" };
   const from = bareAddress(mail.from);
   const allowlisted = e.directiveAllowlist.map((a) => a.toLowerCase()).includes(from);
   // When an HTML part exists, read its VISIBLE text: a plain-text alternative can carry content the sender hid in HTML.
@@ -199,7 +202,11 @@ export async function runInboundPoll(db: Db, ports: { mailer: MailerPort | null;
   if (!ports.mailer) return { fetched: 0, processed: [] };
   const list = await ports.mailer.listReceived(new Date(now.getTime() - 48 * 3600_000));
   const out: InboundOutcome[] = [];
+  const e = env();
+  const ours = e.resend.systemAddress.toLowerCase();
   for (const m of list) {
+    // Skip mail for other projects on the same Resend account without fetching it.
+    if (!e.useFakes && m.to && !m.to.map((t) => bareAddress(t)).includes(ours)) continue;
     const r = await processInbound(db, ports, m.id, { signatureValid: true });
     if (!r.duplicate) out.push(r);
   }

@@ -248,5 +248,5 @@ export interface MailerPort {
   send(msg: OutboundMessage): Promise<{ providerId: string }>;
   /** Resend's email.received webhook carries METADATA ONLY: the body must be fetched by email_id. */
   getReceived(emailId: string): Promise<ReceivedEmail | null>;
-  listReceived(since: Date): Promise<{ id: string; createdAt: string }[]>;
+  listReceived(since: Date): Promise<{ id: string; createdAt: string; to?: string[] }[]>;
 }

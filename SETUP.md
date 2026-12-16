@@ -53,8 +53,9 @@ Resend (section 4) is needed for the evening report and email directives. It is 
 - **Get it:** aistudio.google.com → *Get API key*.
 - **Set:**
   - `GEMINI_API_KEY`
-  - `GEMINI_MODEL_FAST` (optional, default `gemini-2.5-flash`): used for classification.
-  - `GEMINI_MODEL_STRONG` (optional, default `gemini-2.5-pro`): used for email and reports.
+  - `GEMINI_MODEL_FAST` (optional, default `gemini-3.8-flash`): used for classification.
+  - `GEMINI_MODEL_STRONG` (optional, default `gemini-3.8-flash`): used for email and reports.
+  - The 2.5 models are no longer available to new keys (they return 404). Price new models in `model_pricing`; an unpriced model is costed at the strong-model rate.
 - **Verify:** after `news-poll` and `analyse`, `/ops` shows "Classified" entries, and the cost panel shows non-zero model spend.
 - **If the key is wrong:** news is still collected. Items wait as `NEW`, and the `health` job raises "News classification: N items waiting…", which appears at the top of `/ops`. Nothing trades.
 
@@ -66,6 +67,8 @@ Resend (section 4) is needed for the evening report and email directives. It is 
   - The signature is verified on the raw body before anything is parsed.
   - The webhook carries metadata only. The body is fetched by `email_id`.
   - `inbound-poll` is the backstop if a webhook is missed.
+  - **The webhook is optional.** Resend's free plan allows one webhook per account. Without it, `inbound-poll` alone picks up directives (within its cadence) and only outbound delivery statuses are lost.
+  - Every inbound webhook on a Resend account sees every received message. Nightwatch acts only on mail addressed to `SYSTEM_EMAIL_ADDRESS` and ignores the rest without storing it.
 - **Who may instruct the system:**
   - `DIRECTIVE_SENDER_ALLOWLIST`: comma-separated addresses. Anyone else is stored, flagged and never answered.
   - `REPORT_RECIPIENT`: where the evening report goes.
@@ -90,11 +93,11 @@ The responses behave like this:
 | `trade-cycle` | every 15 min, 20:05–02:00 | every 15 min, 09:35–15:30 |
 | `exit-sweep` | 02:15, plus every 15 min while open | 15:45, plus every 15 min |
 | `reconcile` | every 15 min, plus 02:45 | every 15 min, plus 16:15 |
-| `inbound-poll` | every 10 min | every 10 min |
-| `health` | every 5 min | every 5 min |
-| `link-check` | hourly | hourly |
+| `inbound-poll` | every 30 min | every 30 min (:05, :35) |
+| `health` | every 5 min, 18:30–03:30 | every 5 min, 08:00–17:55 |
+| `link-check` | hourly, 18:30–03:30 | hourly, 08:07–17:07 |
 
-The primary scheduler is cron-job.org: create one job per row, add the header, and set the timezone to Asia/Kolkata. Optionally run a second, independent scheduler (for example, GitHub Actions) against the same URLs. The advisory lock and idempotency make double-firing harmless.
+The primary scheduler is cron-job.org: create one job per row, add the header, and set the timezone to America/New_York (the live pilot uses New York time, so the table's ET column applies and US daylight-saving changes need no edits). Jobs that run around the clock are kept to market hours where possible, so a free Neon database can suspend overnight. Optionally run a second, independent scheduler (for example, GitHub Actions) against the same URLs. The advisory lock and idempotency make double-firing harmless.
 
 **Verify:** `/ops` → *Scheduled jobs* lists each job with a recent run. `/api/health` → `scheduler.ok` is true.
 

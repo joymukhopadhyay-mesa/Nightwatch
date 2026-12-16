@@ -30,6 +30,8 @@ export const PRICING = {
   models: [
     { model: "gemini-2.5-flash", input: 0.3, output: 2.5 },
     { model: "gemini-2.5-pro", input: 1.25, output: 10 },
+    // Google AI Studio paid tier, standard, through 2026-12-31 (rises to 1.50 / 7.50 on 2027-01-01).
+    { model: "gemini-3.8-flash", input: 0.75, output: 3.75 },
     { model: "fake-flash-deterministic", input: 0, output: 0 },
     { model: "fake-strong-deterministic", input: 0, output: 0 },
   ],

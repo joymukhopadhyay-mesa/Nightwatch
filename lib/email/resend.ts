@@ -60,14 +60,14 @@ export class ResendMailer implements MailerPort {
     }
   }
 
-  async listReceived(since: Date): Promise<{ id: string; createdAt: string }[]> {
-    const out: { id: string; createdAt: string }[] = [];
+  async listReceived(since: Date): Promise<{ id: string; createdAt: string; to?: string[] }[]> {
+    const out: { id: string; createdAt: string; to?: string[] }[] = [];
     let after: string | null = null;
     for (let page = 0; page < 5; page++) {
       const q = new URLSearchParams({ limit: "100", start_date: since.toISOString() });
       if (after) q.set("after", after);
-      const r = await this.call<{ data: { id: string; created_at: string }[]; has_more: boolean }>(`/emails/receiving?${q}`);
-      for (const d of r.data) out.push({ id: d.id, createdAt: d.created_at });
+      const r = await this.call<{ data: { id: string; created_at: string; to?: string[] }[]; has_more: boolean }>(`/emails/receiving?${q}`);
+      for (const d of r.data) out.push({ id: d.id, createdAt: d.created_at, to: Array.isArray(d.to) ? d.to : undefined });
       if (!r.has_more || r.data.length === 0) break;
       after = r.data[r.data.length - 1]!.id;
     }

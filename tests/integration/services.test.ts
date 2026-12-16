@@ -45,6 +45,27 @@ describe("inbound directives", () => {
     expect(row.quoted_text).toContain("keep 5% in cash");
   });
 
+  it("ignores mail addressed to another project on the same Resend account (real mode)", async () => {
+    const w = await makeWorld(et("2026-12-15", "10:12"));
+    process.env.USE_FAKES = "false";
+    process.env.SYSTEM_EMAIL_ADDRESS = "nightwatch@example.test";
+    resetEnvCache();
+    try {
+      const other = w.mailer.deliver({ from: BOSS(), to: ["inbox@other-project.test"], subject: "cash", text: "Please keep at least 25% in cash." });
+      const r = await processInbound(w.db, { mailer: w.mailer, llm: w.llm }, other.id);
+      expect(r.action).toBe("NOT_FOR_US");
+      expect(await w.db.query(`SELECT 1 FROM inbound_emails`)).toHaveLength(0);
+      expect((await activePolicy(w.db)).version).toBe(1);
+      const ours = w.mailer.deliver({ from: "stranger@example.test", to: ["Nightwatch <NightWatch@example.test>"], subject: "hi", text: "hello" });
+      const r2 = await processInbound(w.db, { mailer: w.mailer, llm: w.llm }, ours.id);
+      expect(r2.action).toBe("IGNORED_SENDER"); // got past the address filter; then the allowlist applies
+    } finally {
+      delete process.env.USE_FAKES;
+      delete process.env.SYSTEM_EMAIL_ADDRESS;
+      resetEnvCache();
+    }
+  });
+
   it("is idempotent on provider id (webhook retry / poll overlap)", async () => {
     const w = await makeWorld(et("2026-12-15", "10:12"));
     const m = w.mailer.deliver({ from: BOSS(), subject: "cash", text: "Please keep at least 25% in cash." });
