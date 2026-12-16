@@ -12,13 +12,13 @@ export default async function Evidence({ params }: { params: Promise<{ key: stri
   const { key } = await params;
   const ext = key.at(-1) ?? "";
   const r = await safe((db) => getEvidence(db, decodeURIComponent(ext)));
-  if (!r.ok) return <main><p className="degraded" style={{ marginTop: 32 }}>This source item could not be loaded right now.</p></main>;
+  if (!r.ok) return <main><p className="degraded">This source item could not be loaded right now.</p></main>;
   if (!r.data) notFound();
   const n = r.data;
   const at = toDate(n.published_at);
   return (
     <main>
-      <article className="evidence">
+      <article className="card evidence">
         <span className="chip">Simulated news item (demo feed)</span>
         <h1>{n.headline}</h1>
         <p className="muted" style={{ marginTop: 8, fontSize: "var(--fs-sm)" }}>

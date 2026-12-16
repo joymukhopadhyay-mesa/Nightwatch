@@ -4,7 +4,7 @@
  * -> the outcome. Everything shown was recorded at decision time.
  */
 import type { TradeStory as Story } from "@/lib/queries";
-import { day, eventLabel, et, exitLabel, ist, pct, pctSigned, price, usd, usdSigned } from "@/lib/format";
+import { day, eventLabel, et, exitLabel, ist, pct, pctSigned, price, signOf, usd, usdSigned } from "@/lib/format";
 import { shortDate } from "@/lib/time";
 
 const CHECK_LABEL: Record<string, string> = {
@@ -190,7 +190,7 @@ export function TradeStoryBody({ t }: { t: Story }) {
             </div>
           ) : (
             <div className="outcome">
-              <span className="o-big num">{usdSigned(t.pnlUsd)}</span>
+              <span className="o-big num" data-sign={signOf(t.pnlUsd)}>{usdSigned(t.pnlUsd)}</span>
               <span>
                 {pctSigned(t.pnlPct)} {t.holding === 0 ? "the same day" : `after ${t.holding ?? "?"} session${t.holding === 1 ? "" : "s"}`}. Bought at {price(t.entryPrice)}, sold at {price(t.exitPrice)}{" "}
                 {t.exitAt ? `on ${day(t.exitAt)}, ${et(t.exitAt)} ET` : ""}: {exitLabel(t.exitReason)}.
@@ -222,8 +222,8 @@ export function TradeStoryRow({ t, open = false }: { t: Story; open?: boolean })
           {t.analysis ? `${eventLabel(t.analysis.event)}: ` : ""}
           {t.company}
         </span>
-        <span className="r num">{closed ? exitLabel(t.exitReason) : <span className="chip" data-tone="state">open</span>}</span>
-        <span className="r num">{closed ? `${usdSigned(t.pnlUsd)} (${pctSigned(t.pnlPct)})` : `${t.qty} @ ${price(t.entryPrice)}`}</span>
+        <span className="r num c-exit">{closed ? <span className="chip">{exitLabel(t.exitReason)}</span> : <span className="chip" data-tone="state">open</span>}</span>
+        <span className="r num pnl" data-sign={closed ? signOf(t.pnlUsd) : undefined}>{closed ? `${usdSigned(t.pnlUsd)} (${pctSigned(t.pnlPct)})` : `${t.qty} @ ${price(t.entryPrice)}`}</span>
         <span className="chev" aria-hidden>›</span>
       </summary>
       <TradeStoryBody t={t} />

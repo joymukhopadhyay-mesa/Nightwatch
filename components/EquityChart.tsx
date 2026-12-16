@@ -2,9 +2,9 @@
 /**
  * Portfolio vs SPY, both indexed to the pilot baseline (% change) on ONE axis.
  * x is the sequence of market-hours snapshots (nights and weekends are skipped, not drawn flat); day ticks mark sessions.
- * Hover / touch shows a crosshair with both values.
+ * Hover / touch shows a crosshair with both values; with the chart focused, arrow keys (and Home/End) step through points.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 export interface EqPoint {
   t: string; // ISO
@@ -26,6 +26,7 @@ export function EquityChart({ points, label }: { points: EqPoint[]; label: strin
   const ref = useRef<SVGSVGElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const gid = useId().replace(/:/g, "");
   // Drawn at its real pixel width so type stays at its set size on every screen (no viewBox scaling).
   const [w, setW] = useState(720);
   useEffect(() => {
@@ -36,8 +37,8 @@ export function EquityChart({ points, label }: { points: EqPoint[]; label: strin
     return () => ro.disconnect();
   }, []);
   const W = w;
-  const H = w < 520 ? 220 : 280;
-  const M = { t: 12, r: w < 520 ? 80 : 92, b: 26, l: 44 };
+  const H = w < 520 ? 230 : 300;
+  const M = { t: 28, r: w < 520 ? 80 : 96, b: 26, l: 44 };
 
   const model = useMemo(() => {
     if (points.length < 2) return null;
@@ -77,7 +78,8 @@ export function EquityChart({ points, label }: { points: EqPoint[]; label: strin
     const segs: [number, number][] = [];
     let segStart = 0;
     for (let i = 1; i <= points.length; i++) if (i === points.length || breaks.has(i)) { segs.push([segStart, i - 1]); segStart = i; }
-    const area = segs.map(([a, b]) => `M${x(a).toFixed(1)},${y(0).toFixed(1)}${port.slice(a, b + 1).map((v, j) => `L${x(a + j).toFixed(1)},${y(v).toFixed(1)}`).join("")}L${x(b).toFixed(1)},${y(0).toFixed(1)}Z`).join("");
+    const floor = H - M.b;
+    const area = segs.map(([a, b]) => `M${x(a).toFixed(1)},${floor}${port.slice(a, b + 1).map((v, j) => `L${x(a + j).toFixed(1)},${y(v).toFixed(1)}`).join("")}L${x(b).toFixed(1)},${floor}Z`).join("");
     const days: { i: number; label: string }[] = [];
     let prev = "";
     points.forEach((p, i) => {
@@ -105,14 +107,60 @@ export function EquityChart({ points, label }: { points: EqPoint[]; label: strin
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
     const px = ((ev.clientX - r.left) / r.width) * W;
-    const i = Math.round(((px - M.l) / (W - M.l - M.r)) * last);
-    setHover(Math.max(0, Math.min(last, i)));
+    // nearest point by drawn x (sessions are spaced unevenly)
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i <= last; i++) {
+      const d = Math.abs(model.x(i) - px);
+      if (d < bd) { bd = d; best = i; }
+    }
+    setHover(best);
+  };
+  const onKey = (ev: React.KeyboardEvent<SVGSVGElement>) => {
+    const cur = hover ?? last;
+    const next = ev.key === "ArrowLeft" ? cur - 1 : ev.key === "ArrowRight" ? cur + 1 : ev.key === "Home" ? 0 : ev.key === "End" ? last : null;
+    if (next === null) return;
+    ev.preventDefault();
+    setHover(Math.max(0, Math.min(last, next)));
   };
   const h = hover !== null ? { i: hover, p: points[hover]!, port: model.port[hover]!, spy: model.spy[hover] ?? null, when: etParts(points[hover]!.t) } : null;
+  const hx = h ? model.x(h.i) : 0;
+  const tipLeft = h ? Math.max(70, Math.min(W - 70, hx)) : 0;
 
   return (
     <div className="eq" ref={box}>
-      <svg ref={ref} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onPointerDown={onMove}>
+      <svg
+        ref={ref}
+        width={W}
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`${label}. Focus and use the arrow keys to read values.`}
+        tabIndex={0}
+        onPointerMove={onMove}
+        onPointerLeave={() => setHover(null)}
+        onPointerDown={onMove}
+        onKeyDown={onKey}
+        onBlur={() => setHover(null)}
+      >
+        <defs>
+          <linearGradient id={`${gid}-area`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.32} />
+            <stop offset="60%" stopColor="var(--accent)" stopOpacity={0.07} />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
+          </linearGradient>
+          <radialGradient id={`${gid}-halo`}>
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.45} />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
+          </radialGradient>
+          <filter id={`${gid}-glow`} x="-10%" y="-30%" width="120%" height="160%">
+            <feGaussianBlur stdDeviation="4" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
         <g className="grid">
           {model.ticks.map((t) => (
             <line key={t} x1={M.l} x2={W - M.r} y1={model.y(t)} y2={model.y(t)} />
@@ -131,36 +179,46 @@ export function EquityChart({ points, label }: { points: EqPoint[]; label: strin
           ))}
         </g>
         <line className="base" x1={M.l} x2={W - M.r} y1={model.y(0)} y2={model.y(0)} />
+        <path d={model.area} fill={`url(#${gid}-area)`} />
         <path className="l-spy" d={model.spyPath} />
-        <path className="l-port" d={model.portPath} />
-        <circle className="end-dot" cx={model.x(last)} cy={model.y(pEnd)} r={4.5} fill="var(--mark)" />
-        {ys !== null && sEnd !== null && sEnd !== undefined && <circle className="end-dot" cx={model.x(last)} cy={model.y(sEnd)} r={4} fill="var(--mark-2)" />}
-        <text className="end-label" x={model.x(last) + 10} y={yp + 4}>
+        <path className="l-port" d={model.portPath} filter={`url(#${gid}-glow)`} />
+        {!h && (
+          <>
+            <circle cx={model.x(last)} cy={model.y(pEnd)} r={16} fill={`url(#${gid}-halo)`} />
+            <circle className="end-dot" cx={model.x(last)} cy={model.y(pEnd)} r={5} fill="var(--accent)" />
+          </>
+        )}
+        {ys !== null && sEnd !== null && sEnd !== undefined && <circle className="end-dot" cx={model.x(last)} cy={model.y(sEnd)} r={3.5} fill="var(--mark-2)" />}
+        <text className="end-label" x={model.x(last) + 12} y={yp + 4}>
           Fund {fmtPct(pEnd)}
         </text>
         {ys !== null && sEnd !== null && sEnd !== undefined && (
-          <text className="end-label" x={model.x(last) + 10} y={ys + 4}>
+          <text className="end-label" x={model.x(last) + 12} y={ys + 4} style={{ fill: "var(--text-3)" }}>
             SPY {fmtPct(sEnd)}
           </text>
         )}
         {h && (
           <g>
-            <line className="cross" x1={model.x(h.i)} x2={model.x(h.i)} y1={M.t} y2={H - M.b} />
-            <circle cx={model.x(h.i)} cy={model.y(h.port)} r={4} fill="var(--mark)" stroke="var(--bg)" strokeWidth={2} />
-            {h.spy !== null && <circle cx={model.x(h.i)} cy={model.y(h.spy)} r={4} fill="var(--mark-2)" stroke="var(--bg)" strokeWidth={2} />}
+            <rect x={hx - 26} y={M.t} width={52} height={H - M.t - M.b} fill={`url(#${gid}-halo)`} opacity={0.35} />
+            <line className="cross" x1={hx} x2={hx} y1={M.t} y2={H - M.b} />
+            <line className="cross-h" x1={M.l} x2={W - M.r} y1={model.y(h.port)} y2={model.y(h.port)} />
+            {h.spy !== null && <circle cx={hx} cy={model.y(h.spy)} r={4} fill="var(--mark-2)" stroke="var(--bg)" strokeWidth={2} />}
+            <circle cx={hx} cy={model.y(h.port)} r={14} fill={`url(#${gid}-halo)`} />
+            <circle cx={hx} cy={model.y(h.port)} r={5} fill="var(--bg)" stroke="var(--accent)" strokeWidth={2.5} />
           </g>
         )}
         <rect x={M.l} y={M.t} width={W - M.l - M.r} height={H - M.t - M.b} fill="transparent" />
       </svg>
       {h && (
-        <div className="eq-tip" style={{ left: `${(model.x(h.i) / W) * 100}%`, top: `${(Math.min(model.y(h.port), h.spy !== null ? model.y(h.spy) : 1e9) / H) * 100}%` }}>
-          <div className="muted">
+        <div className="eq-tip" role="status" style={{ left: `${(tipLeft / W) * 100}%`, top: `${(Math.min(model.y(h.port), h.spy !== null ? model.y(h.spy) : 1e9) / H) * 100}%` }}>
+          <b className="num">{fmtUsd(h.p.equity)}</b>
+          <span>
+            Fund {fmtPct(h.port)}
+            {h.spy !== null ? ` · SPY ${fmtPct(h.spy)}` : ""}
+          </span>
+          <span className="faint">
             {h.when.day}, {h.when.time} ET
-          </div>
-          <div>
-            Fund <b>{fmtUsd(h.p.equity)}</b> ({fmtPct(h.port)})
-          </div>
-          {h.spy !== null && <div>SPY {fmtPct(h.spy)}</div>}
+          </span>
         </div>
       )}
     </div>

@@ -72,3 +72,7 @@ const EXITS: Record<string, string> = {
 export const exitLabel = (r: string | null | undefined) => (r ? (EXITS[r] ?? r.toLowerCase().replace(/_/g, " ")) : "—");
 
 export const eventLabel = (e: string) => e.toLowerCase().replace(/_/g, " ");
+
+/** Direction of a signed figure, for colouring gains and losses (the sign itself is always printed too). */
+export const signOf = (x: number | null | undefined, eps = 1e-9): "up" | "down" | "flat" =>
+  x === null || x === undefined || !Number.isFinite(x) || Math.abs(x) < eps ? "flat" : x > 0 ? "up" : "down";

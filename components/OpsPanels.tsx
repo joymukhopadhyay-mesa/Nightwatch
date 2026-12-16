@@ -55,8 +55,9 @@ export function ComplianceProof({ c }: { c: Compliance }) {
     <div>
       <p className="section-sub" style={{ marginBottom: 10 }}>
         &ldquo;{c.directive.subject}&rdquo;, in force from {day(c.directive.effectiveAt)} {et(c.directive.effectiveAt)} ET as policy v{c.directive.version}: {c.directive.summary.replace(/\.+$/, "")}.{" "}
-        <b style={{ color: "var(--text)" }}>{after.length === 0 ? "No new trades since." : allOk ? `All ${after.length} later trades complied.` : "A later trade did not comply."}</b>
+        <b style={{ color: after.length === 0 || allOk ? "var(--accent)" : "var(--down)" }}>{after.length === 0 ? "No new trades since." : allOk ? `All ${after.length} later trades complied.` : "A later trade did not comply."}</b>
       </p>
+      <div className="table-scroll">
       <table className="proof">
         <thead>
           <tr>
@@ -83,6 +84,7 @@ export function ComplianceProof({ c }: { c: Compliance }) {
           )}
         </tbody>
       </table>
+      </div>
       {c.exitsForced.length > 0 && (
         <p className="g-note" style={{ marginTop: 8 }}>
           Held positions that the instruction ruled out were sold: {c.exitsForced.map((x) => `${x.symbol} at ${et(x.at)} ET`).join(", ")}.
@@ -166,9 +168,9 @@ export function CostPanel({ days, total, perTrade, budgetDaily }: { days: CostDa
   return (
     <div className="costs">
       <div className="legend" style={{ marginBottom: 8 }}>
-        <span><i className="swatch" style={{ background: "var(--ink-900)" }} /> News classification (fast model)</span>
-        <span><i className="swatch" style={{ background: "var(--ink-500)" }} /> Email and reports (strong model)</span>
-        <span><i className="swatch" style={{ background: "var(--chalk-300)" }} /> Other services</span>
+        <span><i className="swatch" style={{ background: "var(--c-fast)" }} /> News classification (fast model)</span>
+        <span><i className="swatch" style={{ background: "var(--c-strong)" }} /> Email and reports (strong model)</span>
+        <span><i className="swatch" style={{ background: "var(--c-other)" }} /> Other services</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Daily running cost, ${usd(total)} in total`}>
         {days.map((d, i) => {
@@ -198,7 +200,7 @@ export function CostPanel({ days, total, perTrade, budgetDaily }: { days: CostDa
             </g>
           );
         })}
-        <line x1={M.l} x2={W - M.r} y1={base} y2={base} stroke="var(--ink-500)" strokeWidth={1} />
+        <line className="baseline" x1={M.l} x2={W - M.r} y1={base} y2={base} strokeWidth={1} />
       </svg>
       <p className="g-note">
         {usd(total, 2)} so far{perTrade !== null ? `, ${usd(perTrade, 3)} per trade` : ""}. Daily budget {usd(budgetDaily, 2)}; email, hosting, database and broker run on free tiers and are metered at $0.
@@ -302,7 +304,9 @@ export function JobsPanel({ jobs, now }: { jobs: JobHealth[]; now: Date }) {
         {jobs.map((j) => (
           <tr key={j.job}>
             <td>{j.job}</td>
-            <td>{j.status.toLowerCase().replace(/_/g, " ")}</td>
+            <td>
+              <span className="st" data-ok={j.status === "SUCCESS" ? true : /FAIL|ERROR/.test(j.status) ? false : undefined}>{j.status.toLowerCase().replace(/_/g, " ")}</span>
+            </td>
             <td className="r faint">{ago(j.at, now)}</td>
             <td className="r faint num">{j.ms !== null ? `${j.ms} ms` : ""}</td>
           </tr>

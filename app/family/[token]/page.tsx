@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { safe, getFamily } from "@/lib/queries";
-import { et, pct, usd } from "@/lib/format";
+import { et, pct, pctSigned, usd } from "@/lib/format";
 import { dayOfWeek, shortDate, zonedDate } from "@/lib/time";
+import { Delta } from "@/components/Delta";
+import { Logo } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your share", robots: { index: false } };
@@ -14,7 +16,8 @@ export default async function FamilyPage({ params }: { params: Promise<{ token: 
   const r = await safe((db) => getFamily(db, token));
   if (!r.ok) {
     return (
-      <main>
+      <main className="family-shell">
+        <span className="family-brand"><Logo /> NIGHTWATCH</span>
         <div className="family">
           <p className="degraded">Your figures cannot be shown right now. Nothing is wrong with your share; the page could not reach its data. Please try again shortly.</p>
         </div>
@@ -23,16 +26,22 @@ export default async function FamilyPage({ params }: { params: Promise<{ token: 
   }
   if (!r.data) notFound();
   const f = r.data;
-  const [dollars, cents] = usd(f.value).split(".");
+  const [dollars, cents] = usd(f.value).replace("$", "").split(".");
   const up = f.pnl >= 0;
   return (
-    <main>
+    <main className="family-shell">
+      <span className="family-brand"><Logo /> NIGHTWATCH</span>
       <div className="family">
+        <section className="card balance">
         <p className="who">{f.name}</p>
-        <p className="hero-num" aria-label={usd(f.value)}>
-          {dollars}
-          <span className="cents">.{cents}</span>
-        </p>
+        <div className="hero-row">
+          <p className="hero-num" aria-label={usd(f.value)}>
+            <span className="cur">$</span>
+            {dollars}
+            <span className="cents">.{cents}</span>
+          </p>
+          <Delta x={f.pnl} text={pctSigned(f.pnlPct)} className="delta-lg" />
+        </div>
         <div className="three">
           <p>
             This is what your share of the practice fund is worth today. You started with {usd(f.initial)}, so it is {up ? "up" : "down"} {usd(Math.abs(f.pnl))} ({pct(Math.abs(f.pnlPct), 2)}).
@@ -40,8 +49,9 @@ export default async function FamilyPage({ params }: { params: Promise<{ token: 
           <p>The fund is a simulation that buys shares in US companies after important news, using pretend money; no real money is invested or at risk.</p>
           <p>It never puts more than a tenth of the fund into one company, never borrows, and sells everything it buys within three trading days.</p>
         </div>
-        <section className="holdings" aria-labelledby="h-hold">
-          <h2 id="h-hold" className="section-title">What your share holds now</h2>
+        </section>
+        <section className="card holdings" aria-labelledby="h-hold">
+          <h2 id="h-hold" className="section-title" style={{ marginBottom: 12 }}>What your share holds now</h2>
           {f.holdings.length === 0 ? (
             <p className="empty">Nothing at the moment: your share is all in cash.</p>
           ) : (

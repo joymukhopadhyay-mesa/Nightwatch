@@ -7,7 +7,7 @@ import { ComplianceProof, CostPanel, DirectiveLog, Gauges, JobsPanel, RejectionP
 import { PanelBoundary } from "@/components/PanelBoundary";
 import { TradeStoryRow } from "@/components/TradeStory";
 import { env } from "@/lib/env";
-import { pct, pctSigned, usd, usdSigned } from "@/lib/format";
+import { pct, pctSigned, signOf, usd, usdSigned } from "@/lib/format";
 import { safe, getAlerts, getCompliance, getCosts, getDirectives, getJobs, getRejections, getRisk, getStatus, getStream, getSummary, getTradeStories, getTrust, type StreamKind } from "@/lib/queries";
 import { timingSafeEqual } from "node:crypto";
 
@@ -41,8 +41,16 @@ export default async function OpsPage({ searchParams }: { searchParams: SP }) {
     return (
       <main>
         <div className="home">
-          <h1>This view needs the operator link.</h1>
-          <p className="explain">The operations view is opened with a link that carries an access token. Ask the pilot operator for it, or use the summary view.</p>
+          <section className="card home-hero" style={{ gridTemplateColumns: "1fr" }}>
+            <div>
+              <p className="eyebrow">Operator access</p>
+              <h1>This view needs the operator link.</h1>
+              <p className="explain">The operations view is opened with a link that carries an access token. Ask the pilot operator for it, or use the summary view.</p>
+              <div className="home-actions">
+                <Link className="btn btn-primary" href="/summary">Go to the summary</Link>
+              </div>
+            </div>
+          </section>
         </div>
       </main>
     );
@@ -61,7 +69,7 @@ export default async function OpsPage({ searchParams }: { searchParams: SP }) {
     <main>
       <LiveRefresh active={!!st?.marketOpen} />
       <PanelBoundary name="Status">
-        <Suspense fallback={<div className="skeleton" style={{ height: 64, marginTop: 16 }} />}>
+        <Suspense fallback={<div className="skeleton" style={{ height: 92, borderRadius: 20 }} />}>
           <StatusStrip />
         </Suspense>
       </PanelBoundary>
@@ -71,8 +79,8 @@ export default async function OpsPage({ searchParams }: { searchParams: SP }) {
         </Suspense>
       </PanelBoundary>
       <div className="ops-grid">
-        <section className="panel" aria-labelledby="stream-h" style={{ marginTop: 24 }}>
-          <header>
+        <section className="panel" aria-labelledby="stream-h" id="stream">
+          <header className="stream-head">
             <div>
               <h2 id="stream-h" className="section-title">What the system is doing</h2>
               <p className="section-sub">Newest first. Times in IST, with US Eastern beneath. Open any line for the reasoning; trades open into their full story.</p>
@@ -114,12 +122,14 @@ export default async function OpsPage({ searchParams }: { searchParams: SP }) {
         </aside>
       </div>
 
+      <div className="ops-wide">
       <Panel id="rejected" title="Turned down, and why" sub="Every candidate the system scored or screened and did not buy. Selectivity, not inactivity.">
         <RejectBlock />
       </Panel>
       <Panel id="trades" title="Every trade" sub="Newest first. Each opens into the news, the reasoning, the score, the 17 checks, the arithmetic and the outcome.">
         <TradesBlock />
       </Panel>
+      </div>
     </main>
   );
 }
@@ -150,7 +160,7 @@ function Failed({ what, error }: { what: string; error: string }) {
 
 function StreamSkeleton() {
   return (
-    <div style={{ display: "grid", gap: 10, marginTop: 24 }}>
+    <div style={{ display: "grid", gap: 10, marginTop: 8 }}>
       {Array.from({ length: 10 }, (_, i) => (
         <div key={i} className="skeleton" style={{ height: 18, width: `${60 + ((i * 37) % 35)}%` }} />
       ))}
@@ -165,16 +175,17 @@ async function StatusStrip() {
   const d = s.data;
   const t = st.ok ? st.data : null;
   return (
-    <div className="ops-strip">
+    <div className="card ops-strip">
       <div>
+        <span className="big-label">Fund value</span>
         <span className="big num">{usd(d.equity)}</span>
       </div>
-      <div className="kv">Today<b className="num">{usdSigned(d.dayPnl)}</b></div>
-      <div className="kv">Since start<b className="num">{pctSigned(d.cumReturn)}</b></div>
+      <div className="kv" data-sign={signOf(d.dayPnl)}>Today<b className="num">{usdSigned(d.dayPnl)}</b></div>
+      <div className="kv" data-sign={signOf(d.cumReturn)}>Since start<b className="num">{pctSigned(d.cumReturn)}</b></div>
       <div className="kv">Cash<b className="num">{pct(d.cashPct)}</b></div>
       <div className="kv">Open<b className="num">{d.openPositions}</b></div>
       <div className="kv">Closed / target<b className="num">{d.trades.closed} / {d.trades.target}</b></div>
-      <div className="kv">Loss breaker<b>{t?.haltedUntil ? "tripped" : "armed"}</b></div>
+      <div className="kv" data-tone={t?.haltedUntil ? "hot" : undefined}>Loss breaker<b>{t?.haltedUntil ? "tripped" : "armed"}</b></div>
       <div className="kv">Policy<b>v{t?.policyVersion ?? "?"}</b></div>
       <div className="kv">Cost today<b className="num">{c.ok ? usd(c.data.today, 3) : "—"}</b></div>
     </div>

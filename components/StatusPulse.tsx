@@ -2,32 +2,47 @@ import type { Status } from "@/lib/queries";
 import { ago, et, ist } from "@/lib/format";
 import { shortDay, ET } from "@/lib/time";
 
-/** One line that says what the system is doing right now. The violet pulse means "watching the market live". */
+/** One line that says what the system is doing right now. The lime pulse means "watching the market live". */
 export function StatusPulse({ status }: { status: Status | null }) {
-  if (!status) return <span className="pulse"><span className="pulse-dot" aria-hidden /> Status unavailable</span>;
+  if (!status)
+    return (
+      <span className="pulse-wrap">
+        <span className="pulse">
+          <span className="pulse-dot" aria-hidden /> Status unavailable
+        </span>
+      </span>
+    );
   const s = status;
   let text: string;
+  let sub: string | null = null;
   let live = false;
   let paused = false;
   if (!s.tradingEnabled) {
     paused = true;
-    text = "Paused: no new positions";
+    text = "Paused";
+    sub = "No new positions";
   } else if (s.haltedUntil) {
     paused = true;
-    text = "Loss limit hit: no new positions today";
+    text = "Loss limit hit";
+    sub = "No new positions today";
   } else if (s.pilot.finished) {
     text = "Pilot finished";
   } else if (s.marketOpen) {
     live = true;
-    text = `Watching the market, ${et(s.now)} ET / ${ist(s.now)} IST`;
+    text = "Watching the market";
+    sub = `${et(s.now)} ET · ${ist(s.now)} IST`;
   } else {
-    text = s.nextOpen ? `Market closed; opens ${shortDay(s.nextOpen, ET)} ${et(s.nextOpen)} ET` : "Market closed";
+    text = "Market closed";
+    sub = s.nextOpen ? `Opens ${shortDay(s.nextOpen, ET)} ${et(s.nextOpen)} ET` : null;
   }
   return (
-    <span className="pulse-wrap" style={{ display: "inline-flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+    <span className="pulse-wrap">
       <span className="pulse" data-live={live} data-paused={paused} role="status">
         <span className="pulse-dot" aria-hidden />
-        {text}
+        <span className="pulse-text">
+          <b>{text}</b>
+          {sub && <span>{sub}</span>}
+        </span>
       </span>
       <Freshness at={s.lastSnapshotAt} now={s.now} stale={s.stale} />
     </span>
