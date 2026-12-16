@@ -324,6 +324,7 @@ main { padding: var(--s5) 0 var(--s8); }
 .rules li { display: flex; gap: var(--s3); align-items: center; font-size: var(--fs-sm); color: var(--text-2); }
 .rules li svg { color: var(--accent); flex: none; }
 .doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5); }
+.doors.doors-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .door { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s4); align-items: start; padding: var(--s5) var(--s6); text-decoration: none; transition: border-color 180ms var(--ease), transform 180ms var(--ease), background 180ms var(--ease); }
 .door:hover { border-color: rgba(198, 244, 50, 0.3); transform: translateY(-2px); }
 .door .door-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-wash); color: var(--accent); }
@@ -691,7 +692,7 @@ main { padding: var(--s5) 0 var(--s8); }
   .workspace { padding: var(--s4) var(--s4) 0; }
   .kpis { margin-left: 0; width: 100%; }
   .kpi { flex: 1; min-width: 0; }
-  .doors { grid-template-columns: 1fr; }
+  .doors, .doors.doors-4 { grid-template-columns: 1fr; }
   html { scroll-padding-top: 72px; }
   .panel { scroll-margin-top: 72px; }
   .stream-head { position: static; }

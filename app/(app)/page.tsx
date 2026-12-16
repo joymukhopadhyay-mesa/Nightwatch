@@ -12,6 +12,8 @@ export default async function Home() {
   const s = summary.ok ? summary.data : null;
   const st = status.ok ? status.data : null;
   const opsHref = process.env.OPS_TOKEN && process.env.PUBLIC_OPS_LINK === "true" ? `/ops?token=${encodeURIComponent(process.env.OPS_TOKEN)}` : "/ops";
+  // Representative family view for reviewers: one family's own link, kept in an env var (never in the repo).
+  const familyHref = process.env.PUBLIC_FAMILY_TOKEN ? `/family/${encodeURIComponent(process.env.PUBLIC_FAMILY_TOKEN)}` : null;
   const [dollars, cents] = s ? usd(s.equity).replace("$", "").split(".") : ["", ""];
   return (
     <main>
@@ -66,7 +68,7 @@ export default async function Home() {
           </div>
         </section>
 
-        <nav className="doors" aria-label="Views">
+        <nav className={familyHref ? "doors doors-4" : "doors"} aria-label="Views">
           <Link className="card door" href="/summary">
             <span className="door-icon"><IconChart size={20} /></span>
             <span>
@@ -83,6 +85,16 @@ export default async function Home() {
             </span>
             <IconArrowUpRight className="door-go" />
           </Link>
+          {familyHref && (
+            <Link className="card door" href={familyHref}>
+              <span className="door-icon"><IconShield size={20} /></span>
+              <span>
+                <b>Family view</b>
+                <span className="door-text">One family's own share of the portfolio, in plain words. One example of the 14.</span>
+              </span>
+              <IconArrowUpRight className="door-go" />
+            </Link>
+          )}
           <a className="card door" href="/api/health" target="_blank" rel="noreferrer">
             <span className="door-icon"><IconPulse size={20} /></span>
             <span>
