@@ -64,7 +64,16 @@ async function get(url: string, headers: Record<string, string>, timeoutMs = 12_
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(url, { headers, signal: ctrl.signal, cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status} from ${new URL(url).host}`) as Error & { status?: number; retryAfterSec?: number };
+      err.status = res.status;
+      const ra = res.headers.get("retry-after");
+      if (ra) {
+        const sec = /^\d+$/.test(ra.trim()) ? Number(ra) : Math.round((Date.parse(ra) - Date.now()) / 1000);
+        if (Number.isFinite(sec) && sec > 0) err.retryAfterSec = sec;
+      }
+      throw err;
+    }
     return await res.text();
   } finally {
     clearTimeout(t);

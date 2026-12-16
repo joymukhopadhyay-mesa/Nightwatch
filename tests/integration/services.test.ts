@@ -259,6 +259,18 @@ describe("controls and failure modes", () => {
     expect((await w.db.query<{ consecutive_failures: number }>(`SELECT consecutive_failures FROM sources WHERE name = 'PR Newswire'`))[0]!.consecutive_failures).toBe(1);
   });
 
+  it("paces sources: a waiting source is skipped, Google News is not asked again within 30 minutes", async () => {
+    const w = await makeWorld(et(MON, "10:00"));
+    await w.db.query(`UPDATE sources SET next_poll_after = $1 WHERE name = 'PR Newswire'`, [et(MON, "10:20").toISOString()]);
+    const r = await runJob("news-poll", { db: w.db });
+    const by = (r.detail as { bySource: Record<string, { waitingUntil?: string }> }).bySource;
+    expect(by["PR Newswire"]!.waitingUntil).toBe(et(MON, "10:20").toISOString());
+    const g = await w.db.query<{ next_poll_after: string | null }>(`SELECT next_poll_after FROM sources WHERE name = 'Google News'`);
+    expect(new Date(g[0]!.next_poll_after!).toISOString()).toBe(et(MON, "10:30").toISOString());
+    const other = await w.db.query<{ next_poll_after: string | null }>(`SELECT next_poll_after FROM sources WHERE name = 'SEC EDGAR'`);
+    expect(other[0]!.next_poll_after).toBeNull();
+  });
+
   it("a model outage leaves items NEW for the next run, and nothing trades", async () => {
     const w = await makeWorld(et(MON, "10:00"));
     w.llm.failNext = 20;

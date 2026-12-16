@@ -129,8 +129,32 @@ export async function resolveEntities(q: Queryable, ports: { broker: BrokerPort 
   return { symbols: [], method: null, conf: 0 };
 }
 
+/**
+ * Source pacing (A-PACING). Some hosts give little that is new per poll and refuse frequent polling, so they are asked
+ * at most every N minutes. Any rate-limit reply (429/503) makes the source wait: Retry-After if given, else 30 minutes
+ * doubling with each consecutive refusal, capped at 4 hours. Nothing is spoofed or retried around the refusal.
+ */
+export const MIN_POLL_MINUTES: Record<string, number> = { "news.google.com": 30 };
+const BACKOFF_BASE_MIN = 30;
+const BACKOFF_CAP_MIN = 240;
+
+function endpointHost(endpoint: string | null): string | null {
+  const m = endpoint?.match(/https?:\/\/([^/]+)/);
+  return m ? m[1]!.replace(/^www\./, "").toLowerCase() : null;
+}
+
+/** Minutes to wait after a refusal; null when the error is not a rate limit. */
+export function backoffMinutes(err: unknown, consecutiveFailures: number): number | null {
+  const e = err as { status?: number; retryAfterSec?: number; message?: string };
+  const status = e?.status ?? Number(/HTTP (\d{3})/.exec(e?.message ?? "")?.[1]);
+  if (status !== 429 && status !== 503) return null;
+  const exp = Math.min(BACKOFF_CAP_MIN, BACKOFF_BASE_MIN * 2 ** Math.max(0, consecutiveFailures));
+  const ra = e?.retryAfterSec ? Math.ceil(e.retryAfterSec / 60) : 0;
+  return Math.min(BACKOFF_CAP_MIN, Math.max(exp, ra));
+}
+
 export interface IngestResult {
-  bySource: Record<string, { fetched: number; inserted: number; duplicates: number; error?: string }>;
+  bySource: Record<string, { fetched: number; inserted: number; duplicates: number; error?: string; waitingUntil?: string }>;
   fetched: number;
   inserted: number;
   duplicates: number;
@@ -139,8 +163,8 @@ export interface IngestResult {
 
 export async function runIngest(db: Db, ports: { news: NewsPort; broker: BrokerPort | null; llm: LlmPort | null }, now: Date): Promise<IngestResult> {
   const pol = await activePolicy(db);
-  const sources = await db.query<{ id: number; name: string; kind: string; tier: string; endpoint: string | null; publisher_key: string | null; enabled: boolean; suspended_at: string | null; high_water_mark: string | null; consecutive_failures: number }>(
-    `SELECT id, name, kind, tier, endpoint, publisher_key, enabled, suspended_at, high_water_mark, consecutive_failures FROM sources ORDER BY id`,
+  const sources = await db.query<{ id: number; name: string; kind: string; tier: string; endpoint: string | null; publisher_key: string | null; enabled: boolean; suspended_at: string | null; high_water_mark: string | null; consecutive_failures: number; next_poll_after: string | null }>(
+    `SELECT id, name, kind, tier, endpoint, publisher_key, enabled, suspended_at, high_water_mark, consecutive_failures, next_poll_after FROM sources ORDER BY id`,
   );
   const out: IngestResult = { bySource: {}, fetched: 0, inserted: 0, duplicates: 0, failedSources: 0 };
   const windowStart = new Date(now.getTime() - pol.params.dedupe_window_hours * 3600_000);
@@ -151,6 +175,12 @@ export async function runIngest(db: Db, ports: { news: NewsPort; broker: BrokerP
     const desc: SourceDescriptor = { id: s.id, name: s.name, kind: s.kind, tier: s.tier, endpoint: s.endpoint, publisherKey: s.publisher_key };
     const since = s.high_water_mark ? new Date(s.high_water_mark) : new Date(now.getTime() - 2 * 3600_000);
     const stat = { fetched: 0, inserted: 0, duplicates: 0 } as IngestResult["bySource"][string];
+    if (s.next_poll_after && new Date(s.next_poll_after) > now) {
+      stat.waitingUntil = new Date(s.next_poll_after).toISOString();
+      out.bySource[s.name] = stat;
+      continue;
+    }
+    const minGap = MIN_POLL_MINUTES[endpointHost(s.endpoint) ?? ""] ?? 0;
     try {
       const items = await ports.news.fetch(desc, since, now);
       stat.fetched = items.length;
@@ -187,11 +217,16 @@ export async function runIngest(db: Db, ports: { news: NewsPort; broker: BrokerP
         if (!ins.length || dupOf) stat.duplicates++;
         else stat.inserted++;
       }
-      await db.query(`UPDATE sources SET high_water_mark = $2, last_success_at = $3, consecutive_failures = 0 WHERE id = $1`, [s.id, hwm.toISOString(), now.toISOString()]);
+      await db.query(`UPDATE sources SET high_water_mark = $2, last_success_at = $3, consecutive_failures = 0, next_poll_after = $4 WHERE id = $1`, [
+        s.id, hwm.toISOString(), now.toISOString(), minGap ? new Date(now.getTime() + minGap * 60_000).toISOString() : null,
+      ]);
     } catch (e) {
       stat.error = e instanceof Error ? e.message : String(e);
       out.failedSources++;
-      await db.query(`UPDATE sources SET consecutive_failures = consecutive_failures + 1 WHERE id = $1`, [s.id]);
+      const wait = backoffMinutes(e, s.consecutive_failures);
+      const until = wait ? new Date(now.getTime() + Math.max(wait, minGap) * 60_000).toISOString() : null;
+      if (until) stat.waitingUntil = until;
+      await db.query(`UPDATE sources SET consecutive_failures = consecutive_failures + 1, next_poll_after = $2 WHERE id = $1`, [s.id, until]);
       log.warn("ingest.source_failed", { source: s.name, error: stat.error });
     }
     out.bySource[s.name] = stat;
