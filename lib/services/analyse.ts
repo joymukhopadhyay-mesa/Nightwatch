@@ -14,7 +14,12 @@ import { riskEvent } from "@/lib/services/state";
 import { zonedDate, ET } from "@/lib/time";
 
 const BATCH = 8;
-const MAX_PER_RUN = 40;
+// Live intake in market hours outran 40 items per 10-minute run (16 Dec: ~100 waiting, an hour behind). Three batches
+// run at a time, newest news first, and no new round starts after the time budget, so a run ends well inside the
+// 300 s function limit and whatever is left is picked up by the next run.
+const MAX_PER_RUN = 120;
+const PARALLEL = 3;
+const TIME_BUDGET_MS = 150_000;
 const clamp01 = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
 const DIRECTIONS = new Set(["BULLISH", "BEARISH", "NEUTRAL", "UNCLEAR"]);
 const MAGS = new Set(["NEGLIGIBLE", "SMALL", "MODERATE", "LARGE"]);
@@ -28,22 +33,31 @@ export interface AnalyseResult {
 
 export async function runAnalyse(db: Db, llm: LlmPort | null, now: Date): Promise<AnalyseResult> {
   if (!llm) return { classified: 0, failed: 0, thesisChecks: 0, skipped: "LLM_UNAVAILABLE" };
+  const model: LlmPort = llm;
   const items = await db.query<{ id: string; headline: string; body_excerpt: string | null; published_at: string; symbols: string[]; source_name: string; tier: string; company: string | null; sector: string | null }>(
     `SELECT n.id, n.headline, n.body_excerpt, n.published_at, n.symbols, s.name AS source_name, s.tier, a.name AS company, a.sector
        FROM news_items n JOIN sources s ON s.id = n.source_id LEFT JOIN assets a ON a.symbol = n.symbols[1]
-      WHERE n.status = 'NEW' AND n.duplicate_of IS NULL ORDER BY n.published_at LIMIT $1`,
+      WHERE n.status = 'NEW' AND n.duplicate_of IS NULL ORDER BY n.published_at DESC LIMIT $1`,
     [MAX_PER_RUN],
   );
   const res: AnalyseResult = { classified: 0, failed: 0, thesisChecks: 0 };
   const macro = isMacroDay(zonedDate(now, ET));
-  for (let i = 0; i < items.length; i += BATCH) {
-    const batch = items.slice(i, i + BATCH);
+  const batches: (typeof items)[] = [];
+  for (let i = 0; i < items.length; i += BATCH) batches.push(items.slice(i, i + BATCH));
+  const started = Date.now();
+  for (let r = 0; r < batches.length; r += PARALLEL) {
+    if (r > 0 && Date.now() - started > TIME_BUDGET_MS) break;
+    await Promise.all(batches.slice(r, r + PARALLEL).map((batch) => classifyOne(batch)));
+  }
+  return res;
+
+  async function classifyOne(batch: typeof items): Promise<void> {
     const inputs: ClassifyInput[] = batch.map((b) => ({
       id: b.id, symbol: b.symbols[0] ?? "", company: b.company ?? b.symbols[0] ?? "", sector: b.sector ?? "Unknown", headline: b.headline, body: b.body_excerpt ?? "",
       publishedAt: new Date(b.published_at).toISOString(), ageMinutes: Math.max(0, Math.round((now.getTime() - new Date(b.published_at).getTime()) / 60000)), sourceName: b.source_name, sourceTier: b.tier, macroDay: macro,
     }));
     try {
-      const out = await llm.classifyBatch(inputs);
+      const out = await model.classifyBatch(inputs);
       await meterLlm(db, out.usage, "classify", { type: "news_batch", id: null });
       const perItem = { ...out.usage, tokensIn: Math.round(out.usage.tokensIn / batch.length), tokensOut: Math.round(out.usage.tokensOut / batch.length) };
       for (const b of batch) {
@@ -75,14 +89,13 @@ export async function runAnalyse(db: Db, llm: LlmPort | null, now: Date): Promis
         );
         await db.query(`UPDATE news_items SET status = 'ANALYSED' WHERE id = $1`, [b.id]);
         res.classified++;
-        if (direction === "BEARISH" && primary) res.thesisChecks += await thesisCheck(db, llm, b.id, primary, b.headline, b.body_excerpt ?? "");
+        if (direction === "BEARISH" && primary) res.thesisChecks += await thesisCheck(db, model, b.id, primary, b.headline, b.body_excerpt ?? "");
       }
     } catch (e) {
       res.failed += batch.length;
       log.warn("analyse.batch_failed", { error: e instanceof Error ? e.message : String(e), size: batch.length });
     }
   }
-  return res;
 }
 
 /** A bearish item on a held symbol: ask whether it meets the open thesis' stated invalidation condition (§22.2). */
