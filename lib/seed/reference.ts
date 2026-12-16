@@ -12,7 +12,7 @@ export const SOURCES = [
   { name: "GlobeNewswire", kind: "WIRE", tier: "PRIMARY_WIRE", publisher_key: "globenewswire", endpoint: "rss:https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/GlobeNewswire%20-%20News%20about%20Public%20Companies", notes: "First-party company announcements, usually ahead of media rewrites." },
   { name: "PR Newswire", kind: "WIRE", tier: "PRIMARY_WIRE", publisher_key: "prnewswire", endpoint: "rss:https://www.prnewswire.com/rss/news-releases-list.rss", notes: "First-party company announcements." },
   { name: "Financial media", kind: "MEDIA", tier: "MEDIA", publisher_key: "media", endpoint: "rss:https://feeds.content.dowjones.io/public/rss/mw_topstories", notes: "Context and interpretation; slower and sometimes directionally wrong -- a realistic spread for the trust model." },
-  { name: "Roundup aggregator", kind: "AGGREGATOR", tier: "AGGREGATOR", publisher_key: "aggregator", endpoint: "rss:https://finance.yahoo.com/news/rssindex", notes: "High volume, mixed quality. Deliberately included as the population most likely to be demoted." },
+  { name: "Roundup aggregator", kind: "AGGREGATOR", tier: "AGGREGATOR", publisher_key: "aggregator", endpoint: "rss:https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC&region=US&lang=en-US", notes: "High volume, mixed quality. Deliberately included as the population most likely to be demoted." },
   { name: "Macro calendar", kind: "MACRO", tier: "SCHEDULED", publisher_key: "macro", endpoint: "static:macro", notes: "Distinguishes market-wide moves from company news on release days." },
 ] as const;
 

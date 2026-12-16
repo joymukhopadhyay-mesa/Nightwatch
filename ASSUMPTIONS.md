@@ -19,6 +19,7 @@ The §11 ADRs were followed as written; see "ADRs" at the end.
 - **A-CLOCK:** in fake mode the clock is pinned to `FAKE_NOW` (default Fri 18 Dec 2026 11:40 ET, the final session) and advances in real time from there. The demo therefore opens "live" on the last day: selling only, and RG-16 is visible.
 - **A-ADR7:** real broker orders require a durable database (Neon). Broker keys with PGlite degrade to "orders disabled", with a banner.
 - **A-NEWS:** EDGAR and RSS need no key, so with `USE_FAKES=false` real news is always at least partially available.
+- **A-FEEDS (live, 16 Dec):** GlobeNewswire answers HTTP 403 to a declared bot user agent. It is disabled in the live database rather than evaded with a browser-like agent, and the change is in the audit log. Its releases still reach the system through Benzinga (Alpaca news). Business Wire's public RSS is deactivated, so it is not a substitute. The aggregator's old Yahoo index feed returns 404 and was replaced by Yahoo's S&P 500 headline feed. SEC EDGAR filings carry only `<updated>` dates; the parser reads them, and no filings appear overnight (roughly 17:30–06:00 ET).
 - **A-FAKE-LLM:** the fake model is rule-based and deterministic. It understands the phrasings used in tests and the demo, not arbitrary English. The real Gemini adapter uses the same JSON contracts.
 
 ## Risk and trading
