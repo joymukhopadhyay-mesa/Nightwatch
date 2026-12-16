@@ -78,7 +78,7 @@ Cadences are in [SETUP.md](SETUP.md#5-scheduler).
 ## Tests
 
 ```bash
-npm test            # everything (about 290 tests, about 70 s)
+npm test            # everything (about 300 tests, about 35 s)
 npm run test:risk   # risk gate + sizing with coverage
 npm run typecheck
 npm run secret-scan # working tree + every blob in every commit

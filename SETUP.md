@@ -93,7 +93,7 @@ The responses behave like this:
 | `trade-cycle` | every 15 min, 20:05–02:00 | every 15 min, 09:35–15:30 |
 | `exit-sweep` | 02:15, plus every 15 min while open | 15:45, plus every 15 min |
 | `reconcile` | every 15 min, plus 02:45 | every 15 min, plus 16:15 |
-| `inbound-poll` | every 30 min | every 30 min (:05, :35) |
+| `inbound-poll` | every 7 min | every 7 min (:00, :07, … :56) |
 | `health` | every 5 min, 18:30–03:30 | every 5 min, 08:00–17:55 |
 | `link-check` | hourly, 18:30–03:30 | hourly, 08:07–17:07 |
 

@@ -348,6 +348,7 @@ main { padding: var(--s5) 0 var(--s8); }
 .hero-delta { margin-top: var(--s2); font-size: var(--fs-sm); color: var(--text-3); }
 .hero-delta b { color: var(--text); }
 .sentence { font-size: var(--fs-md); line-height: 1.45; color: var(--text); }
+.limits-sentence { margin-top: 20px; }
 .limit-line { margin-top: var(--s3); font-size: var(--fs-sm); color: var(--text-2); }
 .limit-line b { color: var(--text); }
 .chart-wrap { width: 100%; }
@@ -647,6 +648,26 @@ main { padding: var(--s5) 0 var(--s8); }
 .standalone { max-width: 640px; margin: 12vh auto; padding: 0 var(--s5); }
 
 /* ---------------------------------------------------------------- responsive */
+
+/* Summary: "one screen, no scrolling" (PRD) on desktop. Holdings and Trades share the bottom row; market hours are
+   already in the top bar, so that card is shown only on narrower screens, where the page may scroll. */
+@media (min-width: 1181px) {
+  .summary-dash { gap: var(--s4); }
+  .summary-dash > .span-4.third { grid-column: span 6; }
+  .summary-dash > .market-card { display: none; }
+  .summary-dash .card { padding: var(--s4) var(--s5) var(--s5); }
+  .summary-dash .card-head { margin-bottom: var(--s3); }
+  .summary-dash .fields { gap: var(--s3) var(--s3); }
+  .summary-dash .field { gap: 4px; }
+  .summary-dash .field-box { min-height: 34px; }
+  .summary-dash .limits-sentence { margin-top: var(--s3); font-size: var(--fs-sm); }
+  .summary-dash .verdict { margin-top: var(--s3); padding: var(--s2) var(--s4); }
+  .summary-dash .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .summary-dash .tile { padding: var(--s3); }
+  .summary-dash .tile .t-value { font-size: var(--fs-lg); white-space: nowrap; }
+  .summary-dash .holds { max-height: 124px; overflow-y: auto; }
+  .summary-dash .balance { gap: var(--s3); }
+}
 
 @media (max-width: 1360px) {
   .ops-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: var(--s4); }

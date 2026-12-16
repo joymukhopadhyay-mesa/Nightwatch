@@ -56,7 +56,7 @@ export default async function SummaryPage() {
 
   return (
     <main>
-      <div className="dash">
+      <div className="dash summary-dash">
         <section className="card balance span-8" aria-labelledby="bal-h">
           <div className="card-head" style={{ marginBottom: 0 }}>
             <div>
@@ -86,7 +86,7 @@ export default async function SummaryPage() {
             </div>
           </div>
           <div className="chart-wrap">
-            <EquityChart points={s.series.map((p) => ({ t: p.t.toISOString(), equity: p.equity, spy: p.spy }))} label={`Fund ${pctSigned(s.cumReturn)} against SPY ${pctSigned(s.spyReturn)} since the start of the pilot`} />
+            <EquityChart height={200} points={s.series.map((p) => ({ t: p.t.toISOString(), equity: p.equity, spy: p.spy }))} label={`Fund ${pctSigned(s.cumReturn)} against SPY ${pctSigned(s.spyReturn)} since the start of the pilot`} />
           </div>
         </section>
 
@@ -122,7 +122,7 @@ export default async function SummaryPage() {
               <span className="field-box num">v{st?.policyVersion ?? "?"}</span>
             </div>
           </div>
-          <p className="sentence" style={{ marginTop: 20 }}>{sentence(s, st)}</p>
+          <p className="sentence limits-sentence">{sentence(s, st)}</p>
           <div style={{ marginTop: "auto" }}>
             <p className="verdict" data-tone={within ? undefined : "warn"} role="status">
               {within ? <IconShield size={16} /> : null}
@@ -199,7 +199,7 @@ export default async function SummaryPage() {
 
 function MarketCard({ st }: { st: Status | null }) {
   return (
-    <section className="card span-4 third" aria-labelledby="mk-h">
+    <section className="card span-4 third market-card" aria-labelledby="mk-h">
       <div className="card-head">
         <h2 id="mk-h" className="section-title"><IconClock /> Market hours</h2>
         {st && <span className="chip" data-tone={st.marketOpen ? "state" : undefined}>{st.marketOpen ? "Open" : "Closed"}</span>}

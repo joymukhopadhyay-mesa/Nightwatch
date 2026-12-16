@@ -72,11 +72,29 @@ Each is marked `ADDITION` in `migrations/001_init.sql`:
 
 ## Interface
 
-- **A-DESIGN:** the ui-ux-pro-max design-system tool recommended a dark OLED theme with a sidebar shell. It was rejected because the brief mandates a light theme and no sidebar. The build uses chalk/ink near-monochrome with a single violet state accent (live, traded, binding). Amber is used only for staleness (>20 minutes). P&L is shown by sign, not by red and green.
+- **A-DESIGN:** neither the brief (as extracted in the PRD's traceability matrix, B-01 to B-30) nor the PRD sets a colour theme or forbids a sidebar; the PRD's interface rules are one-screen summary, no jargon, responsive down to phones, and an amber badge for stale data. An earlier version of this note claimed the brief mandated a light theme with no sidebar; that was wrong and has been corrected. The interface is a dark operator shell: a sidebar of views (a bottom tab bar on phones), a top bar with live status and the headline figures, and one lime accent for live/within-limit states. Amber marks data older than 20 minutes. Gains and losses carry a sign and an arrow as well as colour, so they never rely on colour alone.
 - **A-CHART:** equity vs SPY is indexed to % change on one axis. The x-axis is the sequence of market-hours snapshots: nights and weekends are skipped, and the line breaks between sessions so an overnight gap is not drawn as an intraday move.
-- **A-SUMMARY:** "one screen, no scroll" is met at 1280×800 and above for all content. Only the site footer line falls below the fold at 1280×800.
+- **A-SUMMARY:** "one screen, no scroll" is met on desktop (1181 px wide and up): checked at 1280×800 and 1440×900 with a full demo week, all content ends above the fold and only the site footer falls below. To fit, the chart is drawn 200 px tall there, the trade tiles sit in one row, a long holdings list scrolls inside its own card, and the market-hours card is hidden because the top bar already shows market status and the next open. Below 1181 px the cards stack and the page scrolls; that is expected on phones.
 - **A-FAMILY:** the family page hides operator chrome (the demo notice, navigation and market status). It keeps the paper-trading disclaimer. Holdings are pro-rata by units, with equal units per family.
 - **A-404:** route-level loading skeletons are scoped to `/summary` and `/ops`, so `/family/<unknown token>` and unknown evidence links return a real HTTP 404.
+
+## Live setup log (16 December 2026, before the first live session)
+
+The live stack (Neon, Alpaca paper, Gemini, Resend, cron-job.org, Vercel) was connected on Wednesday 16 Dec, the third
+pilot day. These changes were made before the market opened that day; the source changes are also in `audit_log` as
+`OPERATOR` entries, so they show in the operator view.
+
+- **Models:** Google returns 404 for `gemini-2.5-flash` and `gemini-2.5-pro` on new keys. Both roles use `gemini-3.8-flash`,
+  tested against the same JSON-schema request the adapter sends, and priced in `model_pricing` from Google's published rate.
+- **Function limit:** a real `analyse` run (5 batches of 8) overran Vercel's 60 s limit, so cron routes allow 300 s.
+- **Email:** Nightwatch sends and receives as `nightwatch@flexplaying.com` (a domain already verified in the Resend account).
+  That account's single free webhook belongs to another project, so `inbound-poll` (every 7 minutes) is the only inbound
+  path, and inbound mail not addressed to `SYSTEM_EMAIL_ADDRESS` is ignored and not stored.
+- **Sources:** GlobeNewswire disabled (blocks declared bots; covered by Benzinga), Yahoo aggregator feed replaced (old one
+  404), Google News added as an aggregator. See A-FEEDS and A-GNEWS.
+- **Schedule:** cron-job.org runs in America/New_York; `health` and `link-check` run 08:00-17:55 ET and `inbound-poll` every
+  7 minutes around the clock, so a free Neon database is not kept awake needlessly.
+- **DRY_RUN:** set to `false` before the first live trade cycle, so the system trades unattended from the open (B-02).
 
 ## ADRs
 

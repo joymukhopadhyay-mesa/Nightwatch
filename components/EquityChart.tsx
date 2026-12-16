@@ -22,7 +22,7 @@ const etParts = (iso: string) => {
   return { day: `${g("weekday")} ${g("day")}`, time: `${g("hour")}:${g("minute")}`, key: `${g("month")}${g("day")}` };
 };
 
-export function EquityChart({ points, label }: { points: EqPoint[]; label: string }) {
+export function EquityChart({ points, label, height }: { points: EqPoint[]; label: string; /** Drawn height on wide screens (default 300). */ height?: number }) {
   const ref = useRef<SVGSVGElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -37,7 +37,7 @@ export function EquityChart({ points, label }: { points: EqPoint[]; label: strin
     return () => ro.disconnect();
   }, []);
   const W = w;
-  const H = w < 520 ? 230 : 300;
+  const H = w < 520 ? 230 : height ?? 300;
   const M = { t: 28, r: w < 520 ? 80 : 96, b: 26, l: 44 };
 
   const model = useMemo(() => {
