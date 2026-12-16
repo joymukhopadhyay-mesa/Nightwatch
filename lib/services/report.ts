@@ -3,6 +3,7 @@
  * Idempotent: one DAILY_REPORT per session date (unique index), so a retried job never double-sends.
  */
 import { sessionsInRange } from "@/lib/broker/calendar";
+import { readableLink } from "@/lib/sources/links";
 import { now as clockNow } from "@/lib/clock";
 import type { Db } from "@/lib/db/client";
 import { env } from "@/lib/env";
@@ -42,7 +43,7 @@ export async function gatherReportFacts(db: Db, date: string): Promise<ReportFac
   const snap = (await db.query<{ equity: number; cash: number; largest_position_pct: number }>(`SELECT equity, cash, largest_position_pct FROM portfolio_snapshots WHERE taken_at <= $1 ORDER BY taken_at DESC LIMIT 1`, [end.toISOString()]))[0];
   if (!snap) return null;
   const prev = (await db.query<{ equity: number }>(`SELECT equity FROM portfolio_snapshots WHERE taken_at < $1 ORDER BY taken_at DESC LIMIT 1`, [start.toISOString()]))[0];
-  const opened = await db.query<{ symbol: string; qty: number; entry_price: number; thesis: string; news_url: string }>(`SELECT symbol, qty, entry_price, thesis, news_url FROM trades WHERE entry_at BETWEEN $1 AND $2 ORDER BY entry_at`, [start.toISOString(), end.toISOString()]);
+  const opened = await db.query<{ symbol: string; qty: number; entry_price: number; thesis: string; news_url: string; external_id: string | null }>(`SELECT t.symbol, t.qty, t.entry_price, t.thesis, t.news_url, n.external_id FROM trades t JOIN news_items n ON n.id = t.news_id WHERE t.entry_at BETWEEN $1 AND $2 ORDER BY t.entry_at`, [start.toISOString(), end.toISOString()]);
   const closed = await db.query<{ symbol: string; exit_reason: string; realised_pnl_usd: number; realised_pnl_pct: number }>(`SELECT symbol, exit_reason, realised_pnl_usd, realised_pnl_pct FROM trades WHERE exit_at BETWEEN $1 AND $2 ORDER BY exit_at`, [start.toISOString(), end.toISOString()]);
   const pos = await db.query<{ symbol: string; pct_of_equity: number }>(`SELECT symbol, pct_of_equity FROM positions_snapshot WHERE taken_at = (SELECT max(taken_at) FROM positions_snapshot WHERE taken_at <= $1)`, [end.toISOString()]);
   const counts = (await db.query<{ rejected: number; risk: number; cost: number; pv: number }>(
@@ -55,7 +56,7 @@ export async function gatherReportFacts(db: Db, date: string): Promise<ReportFac
   const directives = (await db.query<{ subject: string; action: string }>(`SELECT subject, action FROM inbound_emails WHERE received_at BETWEEN $1 AND $2`, [new Date(start.getTime() - 14 * 3600_000).toISOString(), end.toISOString()])).map((d) => `"${d.subject}": ${d.action.toLowerCase()}`);
   return {
     date, equity: snap.equity, cumReturn: (snap.equity - e.pilot.initialCapital) / e.pilot.initialCapital, dayPnl: snap.equity - (prev?.equity ?? e.pilot.initialCapital),
-    opened: opened.map((o) => ({ symbol: o.symbol, qty: o.qty, price: o.entry_price, thesis: o.thesis, url: o.news_url })),
+    opened: opened.map((o) => ({ symbol: o.symbol, qty: o.qty, price: o.entry_price, thesis: o.thesis, url: readableLink(o.news_url, o.external_id) })),
     closed: closed.map((c) => ({ symbol: c.symbol, reason: c.exit_reason, pnlUsd: c.realised_pnl_usd, pnlPct: c.realised_pnl_pct })),
     openPositions: pos.map((p) => ({ symbol: p.symbol, pct: p.pct_of_equity })), largestPct: snap.largest_position_pct, cashPct: snap.cash / snap.equity,
     rejected: counts.rejected, riskEvents: counts.risk, costUsd: counts.cost, policyVersion: counts.pv, directives,

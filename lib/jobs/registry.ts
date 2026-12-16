@@ -87,7 +87,7 @@ export const JOBS: Record<JobName, JobDef> = {
     market: "any",
     run: async (db) => {
       const r = await runLinkCheck(db);
-      return { detail: r, processed: r.checked, failed: r.broken.length, partial: r.broken.length > 0 };
+      return { detail: r, processed: r.checked, failed: r.broken.length, partial: r.broken.length > 0 }; // blocked and listing links are reported in detail but are not failures
     },
   },
 };

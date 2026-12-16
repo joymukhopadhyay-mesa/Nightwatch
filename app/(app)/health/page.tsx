@@ -146,8 +146,13 @@ export default async function HealthPage() {
               );
             })}
           </ul>
-          {partial.some(([n]) => n === "link-check") && (
-            <p className="health-note">“Partly done” on the link check means some news sites refuse automated visits, so a few links could not be confirmed on that run. Trading is not affected.</p>
+          {h.link_check && h.link_check.checked > 0 && (
+            <p className="health-note">
+              Link check, latest run: {h.link_check.checked} trade links looked at.{" "}
+              {h.link_check.broken > 0 ? `${h.link_check.broken} could not be opened (page missing or erroring). ` : "None are broken. "}
+              {h.link_check.blocked > 0 && `${h.link_check.blocked} publisher site${h.link_check.blocked === 1 ? "" : "s"} refuse automated visits, so those could not be confirmed by the checker, though they open in a normal browser. `}
+              {h.link_check.listing > 0 && `${h.link_check.listing} point${h.link_check.listing === 1 ? "s" : ""} to a publisher section page, so the trade links to our stored copy of the news item instead.`}
+            </p>
           )}
         </section>
 

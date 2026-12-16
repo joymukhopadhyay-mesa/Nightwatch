@@ -1,5 +1,6 @@
 /** Premarket refresh, daily trust decay, health, link check, kill switch. */
 import { now as clockNow } from "@/lib/clock";
+import { BLOCKED_STATUSES, isListingUrl } from "@/lib/sources/links";
 import type { Db } from "@/lib/db/client";
 import { degradations, env } from "@/lib/env";
 import { log } from "@/lib/log";
@@ -107,22 +108,38 @@ export async function runHealth(db: Db, broker: BrokerPort | null): Promise<Heal
   return { status: !checks.db!.ok ? "down" : failing ? "degraded" : "ok", checks, degraded: degradations(e).map((d) => d.key), at: clockNow().toISOString() };
 }
 
-/** FR-1302: every trade's news link must resolve. Local evidence pages always do; external URLs are probed. */
-export async function runLinkCheck(db: Db): Promise<{ checked: number; broken: { trade: string; url: string; status: string }[] }> {
+/**
+ * FR-1302: every trade's news link must be readable. Three outcomes are kept apart:
+ *  - broken: the page is gone or errors (404/410/5xx, timeout). This is the only one that makes the run PARTIAL.
+ *  - blocked: the publisher refused our declared bot (401/403/429). We do not disguise the checker, so the page is unverified, not missing.
+ *  - listing: the feed gave a section/search page, not the article. The trade links to our own evidence page instead, which always opens.
+ */
+export type LinkCheckResult = {
+  checked: number;
+  broken: { trade: string; url: string; status: string }[];
+  blocked: { trade: string; url: string; status: string }[];
+  listing: { trade: string; url: string }[];
+};
+export async function runLinkCheck(db: Db): Promise<LinkCheckResult> {
   const rows = await db.query<{ id: string; news_url: string; symbol: string }>(`SELECT id, news_url, symbol FROM trades WHERE created_at > $1 ORDER BY created_at DESC LIMIT 60`, [new Date(clockNow().getTime() - 10 * 86_400_000).toISOString()]);
-  const broken: { trade: string; url: string; status: string }[] = [];
+  const out: LinkCheckResult = { checked: rows.length, broken: [], blocked: [], listing: [] };
+  const ua = { "User-Agent": env().edgarUserAgent };
   for (const r of rows) {
     if (!/^https?:\/\//.test(r.news_url)) continue;
+    if (isListingUrl(r.news_url)) {
+      out.listing.push({ trade: r.id, url: r.news_url });
+      continue;
+    }
     try {
-      const ctl = AbortSignal.timeout(8000);
-      let res = await fetch(r.news_url, { method: "HEAD", redirect: "follow", signal: ctl, headers: { "User-Agent": env().edgarUserAgent } });
-      if (res.status === 405 || res.status === 403) res = await fetch(r.news_url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "User-Agent": env().edgarUserAgent } });
-      if (res.status >= 400) broken.push({ trade: r.id, url: r.news_url, status: String(res.status) });
+      let res = await fetch(r.news_url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(8000), headers: ua });
+      if (res.status === 405 || res.status === 403) res = await fetch(r.news_url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(8000), headers: ua });
+      if (BLOCKED_STATUSES.has(res.status)) out.blocked.push({ trade: r.id, url: r.news_url, status: String(res.status) });
+      else if (res.status >= 400) out.broken.push({ trade: r.id, url: r.news_url, status: String(res.status) });
     } catch (e) {
-      broken.push({ trade: r.id, url: r.news_url, status: e instanceof Error ? e.name : "error" });
+      out.broken.push({ trade: r.id, url: r.news_url, status: e instanceof Error ? e.name : "error" });
     }
   }
-  return { checked: rows.length, broken };
+  return out;
 }
 
 export async function setKillSwitch(db: Db, enabled: boolean, reason: string): Promise<void> {

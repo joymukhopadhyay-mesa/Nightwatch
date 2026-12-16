@@ -6,6 +6,7 @@ import { marketState, pilotProgress } from "@/lib/broker/calendar";
 import { now as clockNow } from "@/lib/clock";
 import { getDb, type Db } from "@/lib/db/client";
 import { env } from "@/lib/env";
+import { readableLink } from "@/lib/sources/links";
 import { activePolicy, loadCalendar, parseJson } from "@/lib/services/state";
 import { toDate, zonedDate, ET } from "@/lib/time";
 
@@ -195,8 +196,8 @@ export async function getStream(db: Db, opts: { limit?: number } = {}): Promise<
     });
   }
 
-  const analyses = await db.query<{ id: string; created_at: string; event_type: string; direction: string; confidence: number; primary_symbol: string | null; headline: string; source: string; rationale: string; url: string }>(
-    `SELECT a.id, a.created_at, a.event_type, a.direction, a.confidence, a.primary_symbol, n.headline, s.name AS source, a.rationale, n.url
+  const analyses = await db.query<{ id: string; created_at: string; event_type: string; direction: string; confidence: number; primary_symbol: string | null; headline: string; source: string; rationale: string; url: string; external_id: string | null }>(
+    `SELECT a.id, a.created_at, a.event_type, a.direction, a.confidence, a.primary_symbol, n.headline, s.name AS source, a.rationale, n.url, n.external_id
        FROM news_analysis a JOIN news_items n ON n.id = a.news_id JOIN sources s ON s.id = n.source_id
       WHERE a.direction IN ('BULLISH','BEARISH') AND a.event_type <> 'MACRO_RELEASE' ORDER BY a.created_at DESC LIMIT 300`,
   );
@@ -206,7 +207,7 @@ export async function getStream(db: Db, opts: { limit?: number } = {}): Promise<
       at: toDate(a.created_at),
       kind: "classified",
       line: `${a.primary_symbol ?? "?"}: ${a.event_type.toLowerCase().replace(/_/g, " ")}, ${a.direction.toLowerCase()}, ${Math.round(a.confidence * 100)}% confidence (${a.source})`,
-      detail: { headline: a.headline, rationale: a.rationale, url: a.url },
+      detail: { headline: a.headline, rationale: a.rationale, url: readableLink(a.url, a.external_id) },
     });
   }
 
@@ -387,9 +388,9 @@ const FACTOR_LABEL: Record<string, string> = { E: "Event strength", C: "Confiden
 
 export async function getTradeStories(db: Db, opts: { id?: string } = {}): Promise<TradeStory[]> {
   const rows = await db.query<Record<string, unknown>>(
-    `SELECT t.*, o.client_order_id, a.name AS company, n.headline, n.url, n.publisher, n.published_at, s.name AS source, s.tier,
+    `SELECT t.*, o.client_order_id, a.name AS company, n.headline, n.url, n.external_id AS news_external_id, n.publisher, n.published_at, s.name AS source, s.tier,
             na.event_type, na.direction, na.confidence, na.materiality, na.rationale, na.invalidation_condition AS na_invalidation, na.model,
-            c.gate_summary, c.sizing, xn.headline AS exit_headline, xn.url AS exit_url
+            c.gate_summary, c.sizing, xn.headline AS exit_headline, xn.url AS exit_url, xn.external_id AS exit_external_id
        FROM trades t
        LEFT JOIN orders o ON o.id = t.entry_order_id
        LEFT JOIN assets a ON a.symbol = t.symbol
@@ -428,7 +429,7 @@ export async function getTradeStories(db: Db, opts: { id?: string } = {}): Promi
       sl: r.stop_loss_price as number | null,
       policyVersion: r.policy_version as number,
       clientOrderId: (r.client_order_id as string) ?? null,
-      news: { headline: r.headline as string, url: r.url as string, publisher: r.publisher as string | null, source: r.source as string, publishedAt: toDate(r.published_at as string), tier: r.tier as string },
+      news: { headline: r.headline as string, url: readableLink(r.url as string, r.news_external_id as string | null), publisher: r.publisher as string | null, source: r.source as string, publishedAt: toDate(r.published_at as string), tier: r.tier as string },
       analysis: r.event_type
         ? { event: r.event_type as string, direction: r.direction as string, confidence: r.confidence as number, materiality: r.materiality as number | null, rationale: r.rationale as string, invalidation: (r.na_invalidation as string) ?? (r.invalidation_condition as string) ?? null, model: r.model as string }
         : null,
@@ -440,7 +441,7 @@ export async function getTradeStories(db: Db, opts: { id?: string } = {}): Promi
       checks: (gate?.rule_results ?? []).map((c) => ({ rule: c.rule, name: c.name, passed: c.passed, utilisation: c.utilisation ?? null, computed: c.computed ?? {} })),
       binding: gate?.binding ?? null,
       sizing: sz && (sz as { ok?: boolean }).ok !== false ? sz : null,
-      exitNews: r.exit_headline ? { headline: r.exit_headline as string, url: r.exit_url as string } : null,
+      exitNews: r.exit_headline ? { headline: r.exit_headline as string, url: readableLink(r.exit_url as string, r.exit_external_id as string | null) } : null,
     };
   });
 }
@@ -716,8 +717,8 @@ export async function getFamily(db: Db, token: string): Promise<FamilyView | nul
 }
 
 export async function getEvidence(db: Db, ext: string) {
-  return (await db.query<{ headline: string; body_excerpt: string | null; published_at: string; publisher: string | null; source: string; symbols: string[] }>(
-    `SELECT n.headline, n.body_excerpt, n.published_at, n.publisher, s.name AS source, n.symbols FROM news_items n JOIN sources s ON s.id = n.source_id WHERE n.external_id = $1 OR n.url = $2 LIMIT 1`,
+  return (await db.query<{ headline: string; body_excerpt: string | null; published_at: string; publisher: string | null; source: string; symbols: string[]; url: string }>(
+    `SELECT n.headline, n.body_excerpt, n.published_at, n.publisher, s.name AS source, n.symbols, n.url FROM news_items n JOIN sources s ON s.id = n.source_id WHERE n.external_id = $1 OR n.url = $2 LIMIT 1`,
     [ext, `/evidence/ext/${ext}`],
   ))[0] ?? null;
 }
