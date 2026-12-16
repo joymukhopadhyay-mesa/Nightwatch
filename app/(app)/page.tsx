@@ -95,14 +95,14 @@ export default async function Home() {
               <IconArrowUpRight className="door-go" />
             </Link>
           )}
-          <a className="card door" href="/api/health" target="_blank" rel="noreferrer">
+          <Link className="card door" href="/health">
             <span className="door-icon"><IconPulse size={20} /></span>
             <span>
               <b>Health</b>
-              <span className="door-text">Machine-readable status for monitors. Opens in a new tab.</span>
+              <span className="door-text">Is everything running? Services, scheduled jobs and the last time each ran.</span>
             </span>
             <IconArrowUpRight className="door-go" />
-          </a>
+          </Link>
         </nav>
       </div>
     </main>

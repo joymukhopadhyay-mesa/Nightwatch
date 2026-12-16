@@ -22,7 +22,7 @@ async function main() {
   const checks: Check[] = [];
   const family = process.env.SMOKE_FAMILY_TOKEN ?? "e50e73e5d852f86822264cee"; // demo family 1 (fake mode)
   const opsToken = process.env.OPS_TOKEN ? `?token=${encodeURIComponent(process.env.OPS_TOKEN)}` : "";
-  for (const [name, path] of [["home", "/"], ["summary", "/summary"], ["ops", `/ops${opsToken}`], ["family", `/family/${family}`]] as const) {
+  for (const [name, path] of [["home", "/"], ["summary", "/summary"], ["health", "/health"], ["ops", `/ops${opsToken}`], ["family", `/family/${family}`]] as const) {
     try {
       const r = await get(path);
       checks.push({ name: `${name} 200`, ok: r.status === 200, detail: `HTTP ${r.status}` });

@@ -740,3 +740,17 @@ main { padding: var(--s5) 0 var(--s8); }
   .fields { grid-template-columns: 1fr 1fr; }
   .clocks { grid-template-columns: 1fr 1fr; }
 }
+
+/* System health page */
+.health h1[data-tone="warn"] { color: var(--down); }
+.health-card { padding: var(--s6); }
+.health-h2 { font-size: var(--fs-lg, 1.125rem); font-weight: 600; letter-spacing: -0.01em; }
+.health-note { color: var(--text-3); font-size: var(--fs-sm); margin-top: var(--s2); max-width: 70ch; }
+.health-list { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; }
+.health-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--s5); padding: var(--s4) 0; border-top: 1px solid rgba(211, 236, 219, 0.08); }
+.health-list li:first-child { border-top: 0; }
+.health-list b { font-weight: 600; display: block; }
+.health-what, .health-when { display: block; color: var(--text-3); font-size: var(--fs-sm); margin-top: 2px; }
+.health-when { color: var(--text-4); font-size: var(--fs-xs); }
+.health-foot { color: var(--text-3); font-size: var(--fs-sm); }
+.health-foot a { color: var(--accent); }

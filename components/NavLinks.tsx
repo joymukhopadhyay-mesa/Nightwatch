@@ -44,11 +44,10 @@ export function NavLinks() {
           </li>
         ))}
         <li>
-          <a href="/api/health" className="nav-item" target="_blank" rel="noreferrer">
+          <Link href={withToken("/health")} className="nav-item" aria-current={path.startsWith("/health") ? "page" : undefined}>
             <IconPulse />
             <span>Health</span>
-            <span className="sr-only"> (opens machine-readable status in a new tab)</span>
-          </a>
+          </Link>
         </li>
       </ul>
       {onOps && <OpsSections />}
